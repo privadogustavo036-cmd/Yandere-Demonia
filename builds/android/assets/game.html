@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Yandere Demônia — Academia Sakura</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:#160a24;color:#ffe9f4;font-family:system-ui,sans-serif;overflow:hidden}
+  #wrap{max-width:560px;margin:0 auto;padding:10px}
+  h1{font-size:21px;margin:4px 0 2px;text-align:center;color:#ff7ab8}
+  #sub{text-align:center;font-size:13px;opacity:.85;margin-bottom:8px}
+  canvas{display:block;width:100%;border-radius:14px;background:#2b1745;box-shadow:0 8px 30px #0009}
+  #hud{display:flex;gap:8px;margin:8px 0;font-size:13px}
+  .bar{flex:1}.track{height:10px;background:#3a2456;border-radius:99px;overflow:hidden}
+  .fill{height:100%;transition:width .2s}
+  #msg{min-height:38px;text-align:center;font-size:14px}
+  #pad{display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:repeat(3,56px);
+       gap:6px;justify-content:center;margin-top:4px}
+  button{border:0;border-radius:14px;background:#47256e;color:#fff;font-size:24px;touch-action:manipulation}
+  button:active{background:#ff2e7e}
+  #act{background:#a31355;font-size:15px;font-weight:700}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>😈 Yandere Demônia 💗</h1>
+  <div id="sub">Yuna (21) caça 5 corações por Ren (22) na Academia Sakura.<br>
+  Fuja da Professora Kaede (T) e confesse com o botão 💌</div>
+  <canvas id="cv" width="560" height="360"></canvas>
+  <div id="hud">
+    <div class="bar">Obsessão<div class="track"><div class="fill" id="obs" style="background:#ff2e7e"></div></div></div>
+    <div class="bar">Suspeita<div class="track"><div class="fill" id="sus" style="background:#ffc233"></div></div></div>
+    <div class="bar">Sanidade<div class="track"><div class="fill" id="san" style="background:#57d7ff"></div></div></div>
+  </div>
+  <div id="msg"></div>
+  <div id="pad">
+    <span></span><button data-k="w">⬆️</button><span></span>
+    <button data-k="a">⬅️</button><button id="act">💌</button><button data-k="d">➡️</button>
+    <span></span><button data-k="s">⬇️</button><button id="dash">🦇</button>
+  </div>
+</div>
+<script>
+const MAP=[
+"############################",
+"#......DD......DD......S...#",
+"#..L...DD..H...DD..........#",
+"#......DD......DD..........#",
+"#..........................#",
+"#..####....####....####....#",
+"#..#..#....#..#....#..#..H.#",
+"#..####....####....####....#",
+"#.........H................#",
+"#....L..........DD....L....#",
+"#...............DD.........#",
+"#..H......####......####...#",
+"#.........####......####...#",
+"#..........................#",
+"#....S..........H......S...#",
+"############################"];
+const W=28,H=16,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let player,ren,teacher,rivals,hearts,obs,sus,san,tick,over,msg;
+function reset(){
+  player={x:2,y:13}; ren={x:23,y:3}; teacher={x:14,y:4,wp:0};
+  rivals=[{x:20,y:3,scared:false},{x:7,y:8,scared:false},{x:15,y:13,scared:false}];
+  hearts=[{x:11,y:2},{x:25,y:6},{x:9,y:8},{x:3,y:11},{x:17,y:14}];
+  obs=35;sus=0;san=100;tick=0;over=false;
+  msg='Colete 5 fragmentos de coração 💗'; draw();
+}
+const tile=(x,y)=>(MAP[y]&&MAP[y][x])||'#';
+const walk=(x,y)=>tile(x,y)!=='#'&&tile(x,y)!=='D';
+const dist=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+function step(k){
+  if(over){reset();return;}
+  tick++;
+  if(k==='e'){interact();}
+  else if(k==='q'){
+    for(let i=0;i<3&&walk(player.x+1,player.y);i++)player.x++;
+    san=Math.max(0,san-5);msg='Dash demoníaco! 🦇';
+  }else{
+    const d={w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}[k]; if(!d)return;
+    if(walk(player.x+d[0],player.y+d[1])){player.x+=d[0];player.y+=d[1];}
+    else msg='Parede da academia! Nem demônias atravessam concreto… ainda.';
+  }
+  const hi=hearts.findIndex(h=>h.x===player.x&&h.y===player.y);
+  if(hi>=0){hearts.splice(hi,1);obs=Math.min(100,obs+11);san=Math.min(100,san+8);
+    msg='Fragmento coletado! '+(5-hearts.length)+'/5 💗';}
+  if(tick%2===0)moveTeacher();
+  if(tick%3===0){if(ren.x<24)ren.x++;else if(ren.y<8)ren.y++;else{ren.x=23;ren.y=3;}}
+  if(dist(player,teacher)<=2){sus=Math.min(100,sus+24);
+    msg='A Professora Kaede viu chifres suspeitos! Fuja! 😱';}
+  else sus=Math.max(0,sus-4);
+  if(sus>=100){over=true;msg='PEGA! A professora confiscou os chifres. Toque para recomeçar.';}
+  if(obs>=100&&hearts.length>0){over=true;msg='Obsessão transbordou! Toque para recomeçar.';}
+  draw();
+}
+function moveTeacher(){
+  const route=[[14,4],[24,4],[24,13],[4,13],[4,4]];
+  let t=route[teacher.wp];
+  if(teacher.x===t[0]&&teacher.y===t[1]){teacher.wp=(teacher.wp+1)%route.length;t=route[teacher.wp];}
+  let n={x:teacher.x+Math.sign(t[0]-teacher.x),y:teacher.y};
+  if(n.x===teacher.x)n.y+=Math.sign(t[1]-teacher.y);
+  if(walk(n.x,n.y)){teacher.x=n.x;teacher.y=n.y;}
+}
+function interact(){
+  if(dist(player,ren)<=1){
+    if(hearts.length===0){over=true;msg='🌸 Sob a sakura, Yuna confessa… e Ren aceita! FINAL BOM 💗 Toque para jogar de novo.';}
+    else{obs=Math.min(100,obs+8);msg='Ren sorriu! Faltam '+hearts.length+' corações.';}
+    return;
+  }
+  for(const r of rivals)if(!r.scared&&dist(player,r)<=1){
+    r.scared=true;san=Math.max(0,san-14);obs=Math.min(100,obs+7);
+    msg='A rival viu os olhos vermelhos e fugiu! 😈';return;
+  }
+  msg='Nada aqui… o rabinho demoníaco balança impaciente.';
+}
+function draw(){
+  const cw=cv.width/W,ch=cv.height/H;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const t=tile(x,y);
+    ctx.fillStyle=t==='#'?'#241239':t==='D'?'#6b4423':t==='S'?'#ff9ec7':
+      t==='L'?'#8a6d1f':((x+y)%2?'#3c2260':'#44276b');
+    ctx.fillRect(x*cw,y*ch,cw,ch);
+    if(t==='S'){ctx.font='15px serif';ctx.fillText('🌸',x*cw+1,y*ch+16);}
+  }
+  const put=(p,e)=>{ctx.font='17px serif';ctx.fillText(e,p.x*cw,p.y*ch+17);};
+  hearts.forEach(h=>put(h,'💗'));
+  rivals.forEach(r=>{if(!r.scared)put(r,'👧');});
+  put(ren,'🧑'); put(teacher,'👩‍🏫'); put(player,'😈');
+  document.getElementById('obs').style.width=obs+'%';
+  document.getElementById('sus').style.width=sus+'%';
+  document.getElementById('san').style.width=san+'%';
+  document.getElementById('msg').textContent=msg;
+}
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>step(b.dataset.k));
+document.getElementById('act').onclick=()=>step('e');
+document.getElementById('dash').onclick=()=>step('q');
+addEventListener('keydown',e=>{
+  const k={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d',
+           w:'w',s:'s',a:'a',d:'d',e:'e',q:'q'}[e.key];
+  if(k)step(k);
+});
+let tx=0,ty=0;
+cv.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;});
+cv.addEventListener('touchend',e=>{
+  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+  step(Math.abs(dx)>Math.abs(dy)?(dx>0?'d':'a'):(dy>0?'s':'w'));
+});
+reset();
+</script>
+</body>
+</html>

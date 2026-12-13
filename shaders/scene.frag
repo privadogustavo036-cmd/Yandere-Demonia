@@ -21,6 +21,18 @@ float sdCone(vec3 p,float h,float r){
     return max(radial,max(-p.y,p.y-h))*0.8;
 }
 mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
+float sdEllipsoid(vec3 p, vec3 r){
+    float k0=length(p/r); float k1=length(p/(r*r));
+    return k0*(k0-1.0)/max(k1,0.0001);
+}
+float smin(float a,float b,float k){
+    float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);
+    return mix(b,a,h)-k*h*(1.0-h);
+}
+vec2 opS(vec2 a, vec2 b, float k){
+    float d=smin(a.x,b.x,k);
+    return vec2(d, a.x<b.x?a.y:b.y);
+}
 vec2 opU(vec2 a, vec2 b){ return a.x<b.x?a:b; }
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){
@@ -32,40 +44,108 @@ float fbm(vec2 p){ return noise(p)*0.55+noise(p*2.13)*0.28+noise(p*4.41)*0.17; }
 
 vec2 character(vec3 p, vec3 pos, float matBody, float matHair, bool demon, bool longHair){
     p-=pos;
-    vec3 dressP=vec3(p.x,p.y-0.14,p.z);
-    vec2 d=vec2(sdCone(dressP,0.98,0.44),matBody);
-    d=opU(d,vec2(sdCapsule(p,vec3(-0.14,0.02,0),vec3(-0.14,0.42,0),0.085),4.0));
-    d=opU(d,vec2(sdCapsule(p,vec3( 0.14,0.02,0),vec3( 0.14,0.42,0),0.085),4.0));
-    d=opU(d,vec2(sdBox(p-vec3(-0.14,0.035,0.07),vec3(0.09,0.035,0.15)),10.0)); // sapatos
-    d=opU(d,vec2(sdBox(p-vec3( 0.14,0.035,0.07),vec3(0.09,0.035,0.15)),10.0));
-    d=opU(d,vec2(sdCapsule(p,vec3(-0.24,1.02,0),vec3(-0.48,0.62,0.08),0.075),4.0));
-    d=opU(d,vec2(sdCapsule(p,vec3( 0.24,1.02,0),vec3( 0.48,0.62,0.08),0.075),4.0));
-    d=opU(d,vec2(sdSphere(p-vec3(0,1.42,0),0.30),4.0));
-    d=opU(d,vec2(sdSphere(p-vec3(0,1.56,-0.08),0.33),matHair));
-        if(longHair){
-        d=opU(d,vec2(sdCapsule(p,vec3(-0.30,1.45,-0.05),vec3(-0.34,0.75,-0.05),0.11),matHair));
-        d=opU(d,vec2(sdCapsule(p,vec3( 0.30,1.45,-0.05),vec3( 0.34,0.75,-0.05),0.11),matHair));
+    bool male=!longHair;
+    vec2 d=vec2(1e5,matBody);
+    // Pernas longas + meias + sapatos (adeus, bloco Minecraft)
+    d=opS(d,vec2(sdCapsule(p,vec3(-0.15,0.10,0),vec3(-0.16,0.62,0),0.085),male?11.0:4.0),0.05);
+    d=opS(d,vec2(sdCapsule(p,vec3( 0.15,0.10,0),vec3( 0.16,0.62,0),0.085),male?11.0:4.0),0.05);
+    if(!male){
+        d=opU(d,vec2(sdCapsule(p,vec3(-0.15,0.10,0),vec3(-0.15,0.34,0),0.092),19.0)); // meias
+        d=opU(d,vec2(sdCapsule(p,vec3( 0.15,0.10,0),vec3( 0.15,0.34,0),0.092),19.0));
     }
-    float eyeMat=demon?9.0:10.0;
-    d=opU(d,vec2(sdSphere(p-vec3(-0.11,1.44,0.27),0.048),eyeMat));
-    d=opU(d,vec2(sdSphere(p-vec3( 0.11,1.44,0.27),0.048),eyeMat));
-    d=opU(d,vec2(sdSphere(p-vec3(-0.095,1.465,0.305),0.016),17.0)); // brilho nos olhos
-    d=opU(d,vec2(sdSphere(p-vec3( 0.125,1.465,0.305),0.016),17.0));
-    d=opU(d,vec2(sdSphere(p-vec3(-0.19,1.34,0.24),0.055),18.0));    // blush
-    d=opU(d,vec2(sdSphere(p-vec3( 0.19,1.34,0.24),0.055),18.0));
-    d=opU(d,vec2(sdSphere(p-vec3(0,1.31,0.29),0.028),9.0));         // boca
-    d=opU(d,vec2(sdSphere(p-vec3(0,1.08,0.24),0.085),9.0));         // laco/coracao no peito
+    d=opU(d,vec2(sdEllipsoid(p-vec3(-0.15,0.055,0.08),vec3(0.10,0.055,0.19)),10.0));
+    d=opU(d,vec2(sdEllipsoid(p-vec3( 0.15,0.055,0.08),vec3(0.10,0.055,0.19)),10.0));
+    if(male){
+        // Ren: calca + camisa + jaqueta
+        d=opS(d,vec2(sdEllipsoid(p-vec3(0,1.02,0),vec3(0.34,0.46,0.24)),19.0),0.08);
+        d=opU(d,vec2(sdEllipsoid(p-vec3(-0.27,1.04,-0.03),vec3(0.16,0.44,0.25)),11.0));
+        d=opU(d,vec2(sdEllipsoid(p-vec3( 0.27,1.04,-0.03),vec3(0.16,0.44,0.25)),11.0));
+    } else {
+        // Saia em camadas com babado + torso afunilado
+        vec3 skirtP=vec3(p.x,p.y-0.52,p.z);
+        d=opS(d,vec2(sdCone(skirtP,0.52,0.47),matBody),0.06);
+        for(int i=0;i<10;i++){
+            float a=float(i)*0.6283;
+            vec3 fp=vec3(cos(a)*0.43,0.54,sin(a)*0.43);
+            d=opU(d,vec2(sdSphere(p-fp,0.085),19.0)); // babado branco
+        }
+        d=opS(d,vec2(sdEllipsoid(p-vec3(0,1.16,0),vec3(0.27,0.36,0.21)),matBody),0.09);
+        d=opU(d,vec2(sdEllipsoid(p-vec3(0,1.42,0.05),vec3(0.24,0.13,0.20)),19.0)); // gola
+        d=opU(d,vec2(sdSphere(p-vec3(0,1.34,0.24),0.085),9.0));                     // laco
+        d=opU(d,vec2(sdEllipsoid(p-vec3(-0.13,1.36,0.22),vec3(0.11,0.06,0.05)),9.0));
+        d=opU(d,vec2(sdEllipsoid(p-vec3( 0.13,1.36,0.22),vec3(0.11,0.06,0.05)),9.0));
+    }
+    // Bracos dobrados com mangas e maos
+    d=opS(d,vec2(sdCapsule(p,vec3(-0.28,1.34,0),vec3(-0.46,1.02,0.06),0.095),matBody),0.05);
+    d=opS(d,vec2(sdCapsule(p,vec3( 0.28,1.34,0),vec3( 0.46,1.02,0.06),0.095),matBody),0.05);
+    d=opS(d,vec2(sdCapsule(p,vec3(-0.46,1.02,0.06),vec3(-0.38,0.74,0.16),0.07),4.0),0.04);
+    d=opS(d,vec2(sdCapsule(p,vec3( 0.46,1.02,0.06),vec3( 0.38,0.74,0.16),0.07),4.0),0.04);
+    d=opU(d,vec2(sdSphere(p-vec3(-0.38,0.71,0.17),0.075),4.0));
+    d=opU(d,vec2(sdSphere(p-vec3( 0.38,0.71,0.17),0.075),4.0));
+    // Pescoco + cabeca anime (elipsoide + queixo)
+    d=opS(d,vec2(sdCapsule(p,vec3(0,1.42,0),vec3(0,1.62,0),0.09),4.0),0.05);
+    d=opS(d,vec2(sdEllipsoid(p-vec3(0,1.86,0),vec3(0.33,0.39,0.31)),4.0),0.06);
+    d=opS(d,vec2(sdEllipsoid(p-vec3(0,1.62,0.10),vec3(0.20,0.20,0.20)),4.0),0.08);
+    // Cabelo: volume atras + franja + mechas laterais
+    d=opS(d,vec2(sdEllipsoid(p-vec3(0,1.98,-0.10),vec3(0.37,0.42,0.34)),matHair),0.07);
+    for(int i=-2;i<=2;i++){
+        vec3 fp=vec3(float(i)*0.13,2.08-abs(float(i))*0.035,0.24);
+        d=opU(d,vec2(sdEllipsoid(p-fp,vec3(0.105,0.17,0.10)),matHair)); // franja em mechas
+    }
+    if(longHair){
+        for(int side=-1;side<=1;side+=2){
+            float sx=float(side);
+            d=opS(d,vec2(sdCapsule(p,vec3(sx*0.33,1.95,-0.02),vec3(sx*0.40,1.15,-0.06),0.115),matHair),0.06);
+            d=opS(d,vec2(sdCapsule(p,vec3(sx*0.40,1.15,-0.06),vec3(sx*0.36,0.72,-0.02),0.085),matHair),0.05);
+            d=opU(d,vec2(sdSphere(p-vec3(sx*0.36,0.68,-0.02),0.09),demon?20.0:matHair)); // pontas
+            d=opU(d,vec2(sdCapsule(p,vec3(sx*0.27,1.86,0.20),vec3(sx*0.31,1.42,0.22),0.065),matHair)); // mecha do rosto
+        }
+    } else {
+        for(int i=-2;i<=2;i++){ // espetos do Ren
+            vec3 sp=p-vec3(float(i)*0.13,2.24,-0.02); sp.xy=rot(float(i)*-0.22)*sp.xy;
+            d=opU(d,vec2(sdCone(sp,0.24,0.085),matHair));
+        }
+    }
+    // Rosto anime detalhado
+    float irisMat=demon?9.0:11.0;
+    d=opU(d,vec2(sdEllipsoid(p-vec3(-0.125,1.88,0.285),vec3(0.055,0.095,0.035)),10.0)); // olhos grandes
+    d=opU(d,vec2(sdEllipsoid(p-vec3( 0.125,1.88,0.285),vec3(0.055,0.095,0.035)),10.0));
+    d=opU(d,vec2(sdEllipsoid(p-vec3(-0.125,1.875,0.305),vec3(0.038,0.070,0.025)),irisMat));
+    d=opU(d,vec2(sdEllipsoid(p-vec3( 0.125,1.875,0.305),vec3(0.038,0.070,0.025)),irisMat));
+    d=opU(d,vec2(sdSphere(p-vec3(-0.11,1.92,0.325),0.018),17.0));
+    d=opU(d,vec2(sdSphere(p-vec3( 0.14,1.92,0.325),0.018),17.0));
+    d=opU(d,vec2(sdCapsule(p,vec3(-0.185,1.98,0.27),vec3(-0.07,2.01,0.28),0.014),10.0)); // cilios/sobrancelhas
+    d=opU(d,vec2(sdCapsule(p,vec3( 0.07,2.01,0.28),vec3( 0.185,1.98,0.27),0.014),10.0));
+    d=opU(d,vec2(sdSphere(p-vec3(0,1.78,0.315),0.022),18.0));                            // nariz
+    d=opU(d,vec2(sdEllipsoid(p-vec3(-0.20,1.76,0.24),vec3(0.075,0.045,0.04)),18.0));     // blush
+    d=opU(d,vec2(sdEllipsoid(p-vec3( 0.20,1.76,0.24),vec3(0.075,0.045,0.04)),18.0));
+    d=opU(d,vec2(sdEllipsoid(p-vec3(0,1.68,0.30),vec3(0.045,0.022,0.025)),9.0));         // boca
     if(demon){
-        vec3 hl=p-vec3(-0.20,1.72,0); hl.xy=rot(0.45)*hl.xy;
-        vec3 hr=p-vec3( 0.20,1.72,0); hr.xy=rot(-0.45)*hr.xy;
-        d=opU(d,vec2(sdCone(hl,0.42,0.10),7.0));
-        d=opU(d,vec2(sdCone(hr,0.42,0.10),7.0));
-        vec3 wl=p-vec3(-0.55,1.05,-0.22); wl.xy=rot(0.7)*wl.xy;
-        vec3 wr=p-vec3( 0.55,1.05,-0.22); wr.xy=rot(-0.7)*wr.xy;
-        d=opU(d,vec2(sdBox(wl,vec3(0.55,0.28,0.035)),8.0));
-        d=opU(d,vec2(sdBox(wr,vec3(0.55,0.28,0.035)),8.0));
-        d=opU(d,vec2(sdCapsule(p,vec3(0.15,0.35,-0.2),vec3(0.75,0.75,-0.35),0.045),8.0));
-        d=opU(d,vec2(sdSphere(p-vec3(0.78,0.78,-0.35),0.11),9.0));
+        // Chifres curvos segmentados
+        for(int side=-1;side<=1;side+=2){
+            float sx=float(side);
+            d=opS(d,vec2(sdCapsule(p,vec3(sx*0.20,2.18,0),vec3(sx*0.34,2.42,-0.04),0.075),7.0),0.04);
+            d=opS(d,vec2(sdCapsule(p,vec3(sx*0.34,2.42,-0.04),vec3(sx*0.42,2.66,-0.10),0.05),7.0),0.04);
+            d=opU(d,vec2(sdSphere(p-vec3(sx*0.43,2.70,-0.11),0.035),9.0));
+        }
+        // Asas de morcego em camadas com ossos
+        for(int side=-1;side<=1;side+=2){
+            float sx=float(side);
+            for(int i=0;i<3;i++){
+                vec3 wp=p-vec3(sx*(0.62+float(i)*0.16),1.52-float(i)*0.20,-0.30);
+                wp.xy=rot(sx*(0.55-float(i)*0.28))*wp.xy;
+                d=opU(d,vec2(sdEllipsoid(wp,vec3(0.52,0.20,0.035)),8.0));
+            }
+            d=opU(d,vec2(sdCapsule(p,vec3(sx*0.18,1.42,-0.24),vec3(sx*0.95,1.95,-0.34),0.045),7.0));
+            d=opU(d,vec2(sdCapsule(p,vec3(sx*0.95,1.95,-0.34),vec3(sx*1.18,1.45,-0.34),0.035),7.0));
+        }
+        // Rabinho curvo com coracao na ponta
+        d=opS(d,vec2(sdCapsule(p,vec3(0.16,0.72,-0.20),vec3(0.62,0.62,-0.38),0.042),8.0),0.04);
+        d=opS(d,vec2(sdCapsule(p,vec3(0.62,0.62,-0.38),vec3(0.86,1.02,-0.36),0.038),8.0),0.04);
+        d=opU(d,vec2(sdSphere(p-vec3(0.80,1.10,-0.36),0.085),9.0));
+        d=opU(d,vec2(sdSphere(p-vec3(0.93,1.10,-0.36),0.085),9.0));
+        vec3 hp=vec3(p.x-0.865,p.y-1.13,p.z+0.36); hp.y=-hp.y;
+        d=opU(d,vec2(sdCone(hp,0.17,0.11),9.0));
     }
     return d;
 }
@@ -177,7 +257,9 @@ vec3 material(float m, vec3 p, out float rough, out vec3 emissive){
     if(m<15.5){ rough=0.55; return vec3(0.86,0.54,0.76); }
     if(m<16.5){ rough=0.25; return vec3(0.55,0.48,0.72); }  // brilho cabelo
     if(m<17.5){ rough=0.3; emissive=vec3(0.25); return vec3(0.95); }
-    rough=0.8; return vec3(1.0,0.55,0.62);                    // blush
+    if(m<18.5){ rough=0.8; return vec3(1.0,0.55,0.62); }      // blush
+    if(m<19.5){ rough=0.65; return vec3(0.96,0.94,0.98); }    // branco (meias/gola/babado)
+    rough=0.5; emissive=vec3(0.20,0.02,0.08); return vec3(0.95,0.35,0.62); // pontas rosa
 }
 
 vec3 shade(vec3 p, vec3 n, float mat, vec3 rd, bool primary){
@@ -221,8 +303,8 @@ vec3 aces(vec3 x){
 void main(){
     vec2 uv=vec2(vUv.x,1.0-vUv.y)*2.0-1.0;
     uv.x*=pc.aspect;
-    vec3 ro=vec3(sin(pc.time*0.15)*0.7,1.85,3.6);
-    vec3 ta=vec3(0,1.55,-3.2);
+    vec3 ro=vec3(sin(pc.time*0.15)*0.6,1.72,2.55);
+    vec3 ta=vec3(0,1.42,-3.2);
     vec3 fw=normalize(ta-ro);
     vec3 rt=normalize(cross(fw,vec3(0,1,0)));
     vec3 up=cross(rt,fw);

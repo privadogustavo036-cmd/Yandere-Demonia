@@ -3,3 +3,5 @@ art/*.ppm
 csharp/bin/
 csharp/obj/
 *.user
+builds/.tools/
+dist/*.ppm

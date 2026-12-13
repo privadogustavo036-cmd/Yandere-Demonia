@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,26 @@ struct Npc {
     bool eliminated = false;       // removed from the map for good (v0.5.0)
     std::string eliminationMethod; // "", "banishment", "sleep_potion", "anonymous_letter"
     int relationship = 0;          // -100..100
+};
+
+struct DialogueChoice {
+    const char* text;
+    const char* tone; // sweet, shy, jealous, psychopath, calm, honest...
+    int renDelta;
+    int teacherDelta;
+    int rivalDelta;
+    int brutalityDelta;
+    int sanityDelta;
+    int obsessionDelta;
+    int suspicionDelta;
+    const char* response;
+};
+
+struct DialogueScene {
+    const char* id;
+    const char* speaker;
+    const char* line;
+    std::vector<DialogueChoice> choices;
 };
 
 struct Item {
@@ -65,9 +86,17 @@ public:
     bool hasItem(const std::string& id) const;
     int renRelationship() const { return renRelationship_; }
     int teacherRelationship() const { return teacher_.relationship; }
+    Vec teacherPos() const { return teacher_.pos; }
     const std::vector<Npc>& rivals() const { return rivals_; }
     int rivalsEliminated() const;
     const std::string& ending() const { return ending_; }
+    int brutality() const { return brutality_; }
+    std::string brutalityBand() const;
+    static std::string brutalityBandFor(int value);
+    std::string tone() const;
+    std::string innerVoice() const;
+    bool dialogueActive() const { return activeDialogue_ >= 0; }
+    static const std::vector<DialogueScene>& dialogues();
 
 private:
     std::vector<std::string> map_;
@@ -95,11 +124,25 @@ private:
     int hideTurns_ = 0;
     bool giftGiven_ = false;
     bool seenByTeacher_ = false;
+    int brutality_ = 20; // 0-100: Sweet/Jealous/Obsessive/Paranoid/Psychopath
+    int activeDialogue_ = -1;
+    int dialogueRival_ = -1;
+    std::string dialogueSpeaker_;
+    std::string dialogueLine_;
+    bool chemistrySeen_ = false;
+    std::set<std::string> seenDialogues_; // one-shot RPG scenes already played
+    int lastFlirtTick_ = -999;
+    int lastParanoiaTick_ = -999;
     std::string message_ = "Day 1 at Sakura Academy. Mission: collect 2 heart fragments.";
 
     bool walkable(Vec p) const;
     char tile(Vec p) const;
-    void moveNpc(Npc& npc);
+    void moveNpc(Npc& npc, bool isRival = false);
+    void changeBrutality(int delta);
+    int renGain(int base) const; // social bonus when sweet, penalty when dark
+    void startDialogue(const std::string& id, int rivalIndex = -1);
+    void chooseDialogue(int index);
+    void checkEvents(bool importantMessage);
     void interact();
     void dash(char direction);
     void collectIfNeeded();

@@ -1,5 +1,5 @@
 """
-Obsessive Heart: Sakura Academy -- Blender scene and characters (v3).
+Obsessive Heart: Sakura Academy -- Blender scene and characters (v4).
 
 Build:
     blender --background --python blender/build_scene.py
@@ -9,7 +9,17 @@ Outputs:
     blender/models/yuna.glb, ren.glb, rival.glb
     art/blender.png (1280x720, Cycles CPU)
 
-V3 follows the approved Canva poster: Yuna in the foreground, very anime --
+V4 pushes realism as far as this machine allows on top of the v3 poster
+style: denser hair/geometry, render-time extra subdivision on Yuna,
+refined PBR (SSS skin, anisotropic sheen hair, cornea eye shells,
+procedural lace alpha, woven fabric bump, procedural stone color/bump/
+roughness, transmissive water with fake caustics), Nishita sky blended
+with the sunset gradient, closer poster camera, deeper Cycles bounces
+with caustics. A dark 'brutality' variant render is produced afterwards
+by render_dark.py; bloom/vignette are applied by post_process.py because
+the Blender 5.3 GPU compositor cannot run headless in this VM (no EGL).
+
+V3/V4 follow the approved Canva poster: Yuna in the foreground, very anime --
 long black hair built from many tapered ribbon strands with a pink fresnel
 rim, big red eyes with a tiny heart in each iris, blush, curved pink horns,
 detailed bat wings, pink dress with puff sleeves and layered frills, hands
@@ -26,6 +36,7 @@ import bpy
 import math
 import os
 import random
+import re
 from mathutils import Vector
 
 random.seed(20261213)
@@ -59,7 +70,8 @@ def _set(bsdf, names, value):
 def mat(name, color, roughness=0.6, metallic=0.0, emission=None,
         emission_strength=0.0, alpha=1.0, subsurface=0.0, sheen=0.0,
         sheen_color=None, coat=0.0, transmission=0.0, bump=0.0,
-        bump_scale=18.0):
+        bump_scale=18.0, anisotropic=0.0, specular=0.5, ior=1.45,
+        diffuse_roughness=0.0):
     if name in MATS:
         return MATS[name]
     m = bpy.data.materials.new(name)
@@ -70,14 +82,22 @@ def mat(name, color, roughness=0.6, metallic=0.0, emission=None,
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Alpha"].default_value = alpha
+    _set(bsdf, ["Specular IOR Level"], specular)
+    _set(bsdf, ["IOR"], ior)
+    if diffuse_roughness:
+        _set(bsdf, ["Diffuse Roughness"], diffuse_roughness)
+    if anisotropic:
+        _set(bsdf, ["Anisotropic"], anisotropic)
     if subsurface:
         _set(bsdf, ["Subsurface Weight"], subsurface)
-        _set(bsdf, ["Subsurface Radius"], (0.45, 0.16, 0.10))
-        _set(bsdf, ["Subsurface Scale"], 0.02)
+        _set(bsdf, ["Subsurface Radius"], (0.62, 0.24, 0.14))
+        _set(bsdf, ["Subsurface Scale"], 0.012)
+        _set(bsdf, ["Subsurface IOR"], 1.38)
+        _set(bsdf, ["Subsurface Anisotropy"], 0.35)
     if sheen:
         _set(bsdf, ["Sheen Weight"], sheen)
         if sheen_color:
-            _set(bsdf, ["Sheen Color"],
+            _set(bsdf, ["Sheen Color", "Sheen Tint"],
                  (*(c ** 2.2 for c in sheen_color), 1.0))
         _set(bsdf, ["Sheen Roughness"], 0.35)
     if coat:
@@ -85,7 +105,7 @@ def mat(name, color, roughness=0.6, metallic=0.0, emission=None,
         _set(bsdf, ["Coat Roughness"], 0.18)
     if transmission:
         _set(bsdf, ["Transmission Weight"], transmission)
-        _set(bsdf, ["IOR"], 1.33)
+        _set(bsdf, ["IOR"], ior)
     if emission is not None:
         _set(bsdf, ["Emission Color", "Emission"],
              (*(c ** 2.2 for c in emission), 1.0))
@@ -94,7 +114,8 @@ def mat(name, color, roughness=0.6, metallic=0.0, emission=None,
         tex = nt.nodes.new("ShaderNodeTexCoord")
         noise = nt.nodes.new("ShaderNodeTexNoise")
         noise.inputs["Scale"].default_value = bump_scale
-        noise.inputs["Detail"].default_value = 4.0
+        noise.inputs["Detail"].default_value = 6.0
+        noise.inputs["Roughness"].default_value = 0.72
         bump_node = nt.nodes.new("ShaderNodeBump")
         bump_node.inputs["Strength"].default_value = bump
         bump_node.inputs["Distance"].default_value = 0.012
@@ -119,11 +140,14 @@ def hair_material(name, base, rim):
     m.use_nodes = True
     nt = m.node_tree
     bsdf = nt.nodes["Principled BSDF"]
-    bsdf.inputs["Roughness"].default_value = 0.38
+    bsdf.inputs["Roughness"].default_value = 0.52
     _set(bsdf, ["Sheen Weight"], 1.0)
-    _set(bsdf, ["Sheen Color"], (*(c ** 2.2 for c in rim), 1.0))
-    _set(bsdf, ["Sheen Roughness"], 0.28)
-    _set(bsdf, ["Coat Weight"], 0.55)
+    _set(bsdf, ["Sheen Color", "Sheen Tint"],
+         (*(c ** 2.2 for c in rim), 1.0))
+    _set(bsdf, ["Sheen Roughness"], 0.24)
+    _set(bsdf, ["Anisotropic"], 0.30)
+    _set(bsdf, ["Specular IOR Level"], 0.40)
+    _set(bsdf, ["Coat Weight"], 0.35)
     _set(bsdf, ["Coat Roughness"], 0.22)
     fres = nt.nodes.new("ShaderNodeFresnel")
     fres.inputs["IOR"].default_value = 1.55
@@ -171,26 +195,140 @@ def iris_material(name, deep, bright):
     return m
 
 
-SKIN = mat("Skin", (1.00, 0.81, 0.72), 0.48, subsurface=0.55)
-SKIN_SHADOW = mat("SkinShadow", (0.96, 0.72, 0.63), 0.55, subsurface=0.4)
+def lace_material(name="Lace"):
+    """Lace with procedural alpha holes (voronoi cells punched out of a
+    sheen fabric) instead of a plain translucent white."""
+    if name in MATS:
+        return MATS[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (1.0, 0.82, 0.90, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.72
+    _set(bsdf, ["Sheen Weight"], 1.0)
+    _set(bsdf, ["Sheen Color", "Sheen Tint"], (1.0, 0.45, 0.65, 1.0))
+    _set(bsdf, ["Sheen Roughness"], 0.3)
+    tex = nt.nodes.new("ShaderNodeTexCoord")
+    vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor.feature = "DISTANCE_TO_EDGE"
+    vor.inputs["Scale"].default_value = 95.0
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.015
+    ramp.color_ramp.elements[0].color = (0, 0, 0, 1)      # hole
+    ramp.color_ramp.elements[1].position = 0.075
+    ramp.color_ramp.elements[1].color = (1, 1, 1, 1)      # thread
+    bump_node = nt.nodes.new("ShaderNodeBump")
+    bump_node.inputs["Strength"].default_value = 0.5
+    bump_node.inputs["Distance"].default_value = 0.004
+    nt.links.new(tex.outputs["Object"], vor.inputs["Vector"])
+    nt.links.new(vor.outputs["Distance"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Alpha"])
+    nt.links.new(vor.outputs["Distance"], bump_node.inputs["Height"])
+    nt.links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
+    try:
+        m.surface_render_method = "BLENDED"
+    except Exception:
+        pass
+    MATS[name] = m
+    return m
+
+
+def stone_material(name, base, dark, rough=0.46):
+    """Courtyard stone: procedural color mottling + voronoi grain bump +
+    roughness variation, so big slabs stop looking like flat plastic."""
+    if name in MATS:
+        return MATS[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = rough
+    _set(bsdf, ["Specular IOR Level"], 0.55)
+    tex = nt.nodes.new("ShaderNodeTexCoord")
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 7.0
+    noise.inputs["Detail"].default_value = 7.0
+    noise.inputs["Roughness"].default_value = 0.75
+    mix = nt.nodes.new("ShaderNodeMixRGB")
+    mix.inputs[1].default_value = (*(c ** 2.2 for c in dark), 1.0)
+    mix.inputs[2].default_value = (*(c ** 2.2 for c in base), 1.0)
+    vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor.feature = "DISTANCE_TO_EDGE"
+    vor.inputs["Scale"].default_value = 34.0
+    bump_node = nt.nodes.new("ShaderNodeBump")
+    bump_node.inputs["Strength"].default_value = 0.65
+    bump_node.inputs["Distance"].default_value = 0.02
+    rough_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    rough_ramp.color_ramp.elements[0].color = (0.28, 0.28, 0.28, 1)
+    rough_ramp.color_ramp.elements[1].color = (0.72, 0.72, 0.72, 1)
+    nt.links.new(tex.outputs["Object"], noise.inputs["Vector"])
+    nt.links.new(tex.outputs["Object"], vor.inputs["Vector"])
+    nt.links.new(noise.outputs["Fac"], mix.inputs["Fac"])
+    nt.links.new(mix.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(vor.outputs["Distance"], bump_node.inputs["Height"])
+    nt.links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
+    nt.links.new(noise.outputs["Fac"], rough_ramp.inputs["Fac"])
+    nt.links.new(rough_ramp.outputs["Color"], bsdf.inputs["Roughness"])
+    MATS[name] = m
+    return m
+
+
+def caustics_material(name="FakeCaustics"):
+    """Emissive voronoi web used on the fountain basin floor -- fake
+    caustics that read as light dancing through the water."""
+    if name in MATS:
+        return MATS[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.10, 0.28, 0.55, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.35
+    tex = nt.nodes.new("ShaderNodeTexCoord")
+    vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor.feature = "DISTANCE_TO_EDGE"
+    vor.inputs["Scale"].default_value = 9.0
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.0
+    ramp.color_ramp.elements[0].color = (0.75, 0.92, 1.0, 1.0)
+    ramp.color_ramp.elements[1].position = 0.16
+    ramp.color_ramp.elements[1].color = (0.0, 0.05, 0.16, 1.0)
+    nt.links.new(tex.outputs["Object"], vor.inputs["Vector"])
+    nt.links.new(vor.outputs["Distance"], ramp.inputs["Fac"])
+    _set(bsdf, ["Emission Strength"], 1.15)
+    nt.links.new(ramp.outputs["Color"],
+                 bsdf.inputs["Emission Color"])
+    MATS[name] = m
+    return m
+
+
+SKIN = mat("Skin", (1.00, 0.81, 0.72), 0.44, subsurface=0.65, coat=0.15,
+           specular=0.42, diffuse_roughness=0.25)
+SKIN_SHADOW = mat("SkinShadow", (0.96, 0.72, 0.63), 0.50, subsurface=0.65)
 WHITE = mat("White", (0.98, 0.96, 0.99), 0.6, sheen=0.5,
             sheen_color=(1.0, 0.85, 0.92))
-LACE = mat("Lace", (1.00, 0.93, 0.96), 0.75, sheen=0.8,
-           sheen_color=(1.0, 0.75, 0.88), bump=0.25, bump_scale=60.0)
+LACE = lace_material()
 BLACK = mat("Black", (0.05, 0.04, 0.08), 0.45)
-EYE_WHITE = mat("EyeWhite", (1.0, 1.0, 1.0), 0.10, coat=1.0)
+EYE_WHITE = mat("EyeWhite", (1.0, 1.0, 1.0), 0.16, coat=1.0,
+                subsurface=0.35)
+CORNEA = mat("Cornea", (1.0, 1.0, 1.0), 0.03, transmission=1.0, ior=1.38,
+             specular=1.0, alpha=0.28)
+GOLD = mat("GoldTrim", (1.0, 0.72, 0.28), 0.24, metallic=1.0)
 BLUSH = mat("Blush", (1.00, 0.48, 0.58), 0.9, alpha=0.55)
 MOUTH = mat("Mouth", (0.78, 0.20, 0.36), 0.35, coat=0.6)
 HAIR_YUNA = hair_material("HairYuna", (0.10, 0.055, 0.18), (1.0, 0.28, 0.64))
 HAIR_TIP = mat("HairPinkTips", (0.96, 0.30, 0.60), 0.42,
                emission=(0.55, 0.03, 0.20), emission_strength=0.45,
                sheen=1.0, sheen_color=(1.0, 0.5, 0.8))
-DRESS = mat("DressPink", (0.98, 0.52, 0.68), 0.55, sheen=1.0,
-            sheen_color=(1.0, 0.65, 0.85), bump=0.15, bump_scale=45.0)
+DRESS = mat("DressPink", (0.96, 0.40, 0.59), 0.52, sheen=1.0,
+            sheen_color=(1.0, 0.65, 0.85), bump=0.38, bump_scale=140.0,
+            anisotropic=0.35, diffuse_roughness=0.35)
 DRESS_DEEP = mat("DressDeepPink", (0.88, 0.28, 0.50), 0.52, sheen=1.0,
                  sheen_color=(1.0, 0.55, 0.80))
-WING = mat("WingMembrane", (0.34, 0.10, 0.48), 0.42, sheen=0.9,
-           sheen_color=(0.95, 0.30, 0.70), alpha=0.96)
+WING = mat("WingMembrane", (0.25, 0.05, 0.40), 0.42, sheen=1.0,
+           sheen_color=(0.95, 0.30, 0.70), subsurface=0.22,
+           bump=0.30, bump_scale=26.0)
 WING_BONE = mat("WingBone", (0.38, 0.07, 0.30), 0.38, coat=0.5)
 HORN = mat("HornsPink", (0.97, 0.30, 0.56), 0.30, coat=0.8,
            emission=(0.60, 0.04, 0.24), emission_strength=0.35)
@@ -213,20 +351,20 @@ BLOUSE = mat("BlouseWhite", (0.98, 0.97, 0.99), 0.7, sheen=0.6,
 BOW_RED = mat("BowRed", (0.82, 0.06, 0.16), 0.48, sheen=0.9,
               sheen_color=(1.0, 0.45, 0.55))
 SOCK = mat("SocksBlack", (0.06, 0.06, 0.10), 0.8)
-SHOE = mat("Shoes", (0.10, 0.05, 0.10), 0.32, coat=0.9)
+SHOE = mat("Shoes", (0.10, 0.05, 0.10), 0.24, coat=1.0, specular=0.8)
 GRASS = mat("Grass", (0.20, 0.44, 0.20), 0.95, bump=0.4, bump_scale=30.0)
-STONE = mat("CourtyardStone", (0.82, 0.74, 0.70), 0.42, bump=0.35,
-            bump_scale=22.0)
-STONE_D = mat("StoneJoint", (0.62, 0.56, 0.54), 0.65, bump=0.3,
-              bump_scale=22.0)
+STONE = stone_material("CourtyardStone", (0.86, 0.78, 0.73),
+                       (0.58, 0.50, 0.48))
+STONE_D = stone_material("StoneJoint", (0.66, 0.60, 0.58),
+                         (0.42, 0.38, 0.38), rough=0.62)
 WALL = mat("SchoolWall", (0.93, 0.82, 0.70), 0.85, bump=0.18, bump_scale=14.0)
 ROOF = mat("Roof", (0.45, 0.14, 0.28), 0.62)
 WOOD = mat("Wood", (0.34, 0.19, 0.12), 0.9, bump=0.5, bump_scale=9.0)
 DOOR = mat("Door", (0.32, 0.15, 0.11), 0.8)
 WINDOW_LIT = mat("WindowLit", (1.0, 0.78, 0.42), 0.22,
                  emission=(1.0, 0.60, 0.26), emission_strength=2.0)
-WINDOW_DARK = mat("WindowDark", (0.24, 0.36, 0.60), 0.12, metallic=0.4,
-                  coat=1.0)
+WINDOW_DARK = mat("WindowDark", (0.24, 0.36, 0.60), 0.06, metallic=0.55,
+                  coat=1.0, transmission=0.25, ior=1.52)
 SAKURA = mat("Sakura", (1.0, 0.62, 0.78), 0.9, sheen=0.7,
              sheen_color=(1.0, 0.8, 0.92))
 SAKURA2 = mat("SakuraLight", (1.0, 0.78, 0.88), 0.9, sheen=0.7,
@@ -234,8 +372,11 @@ SAKURA2 = mat("SakuraLight", (1.0, 0.78, 0.88), 0.9, sheen=0.7,
 SAKURA_DEEP = mat("SakuraDeep", (0.96, 0.42, 0.66), 0.9)
 PETAL = mat("Petal", (1.0, 0.70, 0.84), 0.85, alpha=0.95)
 SIGN = mat("Sign", (0.22, 0.08, 0.38), 0.5)
-WATER = mat("FountainWater", (0.45, 0.72, 0.96), 0.06, transmission=0.55,
-            emission=(0.25, 0.45, 0.75), emission_strength=0.25, alpha=0.92)
+WATER = mat("FountainWater", (0.55, 0.78, 0.98), 0.035,
+            transmission=0.92, ior=1.333, specular=1.0,
+            emission=(0.25, 0.45, 0.75), emission_strength=0.12,
+            bump=0.22, bump_scale=16.0)
+CAUSTICS = caustics_material()
 
 # ------------------------------------------------------------------ geometry
 def finish(obj, material, parent=None, smooth=True, subdiv=0, bevel=0.0):
@@ -252,14 +393,23 @@ def finish(obj, material, parent=None, smooth=True, subdiv=0, bevel=0.0):
     if subdiv > 0:
         mod = obj.modifiers.new("Subdivision", "SUBSURF")
         mod.levels = subdiv
-        mod.render_levels = subdiv
+        # v4: every character gets one extra subdivision level at render only
+        # (viewport/export stay at the authored level so GLBs stay sane)
+        root = parent
+        while root is not None and root.parent is not None:
+            root = root.parent
+        # (capped at render level 2: full boost = ~14.9M tris OOM-killed
+        # the render sync in this VM; capped ~= 8.2M and fits)
+        boost = 1 if (subdiv == 1 and root is not None and root.name in
+                      ("Yuna", "Ren", "Rival", "Rival2")) else 0
+        mod.render_levels = subdiv + boost
     if parent:
         obj.parent = parent
     return obj
 
 
 def ellipsoid(name, loc, scale, material, parent=None, subdiv=1,
-              segments=32, rings=24, rotation=(0, 0, 0)):
+              segments=40, rings=28, rotation=(0, 0, 0)):
     bpy.ops.mesh.primitive_uv_sphere_add(
         segments=segments, ring_count=rings, radius=1.0, location=loc)
     obj = bpy.context.active_object
@@ -287,8 +437,8 @@ def box(name, loc, scale, material, parent=None, bevel=0.02,
 def torus(name, loc, major, minor, material, parent=None,
           rotation=(0, 0, 0), scale=(1, 1, 1)):
     bpy.ops.mesh.primitive_torus_add(
-        major_radius=major, minor_radius=minor, major_segments=48,
-        minor_segments=14, location=loc)
+        major_radius=major, minor_radius=minor, major_segments=64,
+        minor_segments=16, location=loc)
     obj = bpy.context.active_object
     obj.name = name
     obj.rotation_euler = rotation
@@ -330,8 +480,8 @@ def catmull(points, samples_per_seg=7):
     return out
 
 
-def tube(name, points, r0, r1, material, parent=None, radial=12,
-         samples_per_seg=7, cap=True, bulge=0.0):
+def tube(name, points, r0, r1, material, parent=None, radial=14,
+         samples_per_seg=8, cap=True, bulge=0.0):
     """Smooth tapered tube along a Catmull-Rom curve (hair strands, horns,
     arms, branches, lashes...). Optional mid bulge for organic shapes."""
     pts = catmull(points, samples_per_seg)
@@ -373,7 +523,7 @@ def tube(name, points, r0, r1, material, parent=None, radial=12,
 
 
 def ribbon(name, points, w0, w1, material, parent=None, thickness=0.007,
-           samples_per_seg=7, twist=0.0):
+           samples_per_seg=8, twist=0.0):
     """Flat tapered hair ribbon facing the camera (-Y), with a pointed tip.
     Layered ribbons are what makes the poster hair read as anime strands."""
     pts = catmull(points, samples_per_seg)
@@ -406,7 +556,7 @@ def ribbon(name, points, w0, w1, material, parent=None, thickness=0.007,
                        solidify=thickness, subdiv=1)
 
 
-def lathe(name, center, profile, material, parent=None, segments=72,
+def lathe(name, center, profile, material, parent=None, segments=96,
           wave_count=0, wave_amp=0.0, wave_z=0.0, ellipse_y=0.82):
     """Surface of revolution from (z, radius) profile points, with optional
     scalloped waves -- skirts, frills, bodices, fountain tiers."""
@@ -434,11 +584,11 @@ def frill_ring(name, center, z, radius, material, parent=None,
     lathe(name + "_a", center,
           [(z, radius * 0.92), (z - drop * 0.55, radius),
            (z - drop, radius * 1.05)],
-          material, parent, segments=96, wave_count=scallops,
+          material, parent, segments=120, wave_count=scallops,
           wave_amp=0.045, wave_z=0.016, ellipse_y=ellipse_y)
     lathe(name + "_b", center,
           [(z - drop * 0.4, radius * 0.97), (z - drop * 1.15, radius * 1.08)],
-          material, parent, segments=96, wave_count=scallops,
+          material, parent, segments=120, wave_count=scallops,
           wave_amp=0.055, wave_z=0.020, ellipse_y=ellipse_y)
 
 
@@ -446,8 +596,8 @@ def heart(name, loc, size, material, parent=None, rotation=(0, 0, 0),
           depth=0.5):
     """Extruded heart from the classic parametric curve, beveled."""
     pts = []
-    for i in range(36):
-        t = 2 * math.pi * i / 36
+    for i in range(48):
+        t = 2 * math.pi * i / 48
         x = 16 * math.sin(t) ** 3
         z = (13 * math.cos(t) - 5 * math.cos(2 * t)
              - 2 * math.cos(3 * t) - math.cos(4 * t))
@@ -529,6 +679,9 @@ def build_face(name, root, head_c, eye_mat, hair_mat, *, detail=2,
                0.0068, EYE_WHITE, root, subdiv=0)
         sphere(f"{name}_highlight2{side}", (ex - 0.006, -0.113, eye_z - 0.016),
                0.0038, EYE_WHITE, root, subdiv=0)
+        # refractive cornea dome over the whole eye (v4 realism)
+        ellipsoid(f"{name}_cornea{side}", (ex, -0.104, eye_z),
+                  (0.0255, 0.016, 0.039), CORNEA, root, subdiv=2)
         # thick upper lash line sweeping into a wing
         tube(f"{name}_lash{side}",
              [(ex - side * 0.024, -0.100, eye_z + 0.030),
@@ -596,8 +749,8 @@ def build_hair(name, root, head_c, hair_mat, *, length=0.62, detail=2,
           (0.11, -0.01, head_c + 0.24)],
          0.008, 0.003, hair_mat, root, radial=8)
 
-    layers = 3 if detail >= 2 else 2
-    per_layer = 13 if detail >= 2 else 9
+    layers = 4 if detail >= 2 else 2
+    per_layer = 17 if detail >= 2 else 11
     for layer in range(layers):
         y_off = 0.055 - layer * 0.045          # back -> front layers
         width = 0.052 - layer * 0.006
@@ -626,7 +779,7 @@ def build_hair(name, root, head_c, hair_mat, *, length=0.62, detail=2,
                        thickness=0.007)
 
     # layered pointed fringe
-    fringe_count = 11 if detail >= 2 else 8
+    fringe_count = 13 if detail >= 2 else 9
     for i in range(fringe_count):
         f = i / (fringe_count - 1)
         x = -0.098 + f * 0.196
@@ -641,8 +794,8 @@ def build_hair(name, root, head_c, hair_mat, *, length=0.62, detail=2,
                0.040, 0.026, hair_mat, root, thickness=0.008)
     # face-framing side locks (hime cut feel)
     for side in (-1, 1):
-        for k in range(3 if detail >= 2 else 2):
-            x = side * (0.104 + k * 0.016)
+        for k in range(4 if detail >= 2 else 2):
+            x = side * (0.100 + k * 0.015)
             ribbon(f"{name}_sidelock{side}_{k}",
                    [(x * 0.9, -0.045 - k * 0.012, head_c + 0.10),
                     (x, -0.062 - k * 0.010, head_c - 0.14),
@@ -735,6 +888,8 @@ def build_yuna(pos):
     bow(f"{name}_waist_bow", (0, -0.135, 1.07), 0.075, DRESS_DEEP, root)
     bow(f"{name}_back_bow", (0, 0.150, 1.10), 0.120, DRESS_DEEP, root)
     for i in range(3):
+        torus(f"{name}_button_ring{i}", (0, -0.126 + i * 0.006, 1.30 - i * 0.085),
+              0.015, 0.004, GOLD, root, rotation=(math.radians(90), 0, 0))
         sphere(f"{name}_button{i}", (0, -0.128 + i * 0.006, 1.30 - i * 0.085),
                0.014, HEART, root)
     heart(f"{name}_choker_heart", (0, -0.082, 1.462), 0.026, HEART, root)
@@ -884,7 +1039,7 @@ def build_sailor_girl(name, pos, hair_mat, eye_mat, *, hair_length=0.55,
              SKIN, root, radial=14)
         ellipsoid(f"{name}_hand{side}", (wrist[0], wrist[1], wrist[2] - 0.055),
                   (0.032, 0.020, 0.062), SKIN, root, subdiv=2)
-    build_head(name, root, head_c, hair_mat, eye_mat, detail=1,
+    build_head(name, root, head_c, hair_mat, eye_mat, detail=2,
                hair_length=hair_length, fringe=fringe)
     return root
 
@@ -917,7 +1072,7 @@ def build_ren(pos):
     torus(f"{name}_belt", (0, 0, 0.985), 0.160, 0.024, BLACK, root,
           scale=(1, 0.78, 0.8))
     box(f"{name}_buckle", (0, -0.128, 0.985), (0.055, 0.018, 0.038),
-        HEART, root, bevel=0.006)
+        GOLD, root, bevel=0.006)
     bow(f"{name}_ribbon", (0, -0.122, 1.435), 0.045, BOW_RED, root)
     for side in (-1, 1):
         shoulder = (side * 0.200, 0, 1.44)
@@ -939,9 +1094,9 @@ def build_ren(pos):
     for side in (-1, 1):
         ellipsoid(f"{name}_ear{side}", (side * 0.109, 0.012, head_c - 0.01),
                   (0.016, 0.028, 0.040), SKIN, root)
-    build_face(name, root, head_c, EYE_BLUE, HAIR_REN, detail=1,
+    build_face(name, root, head_c, EYE_BLUE, HAIR_REN, detail=2,
                blush_strength=0.7, smile=0.8)
-    build_hair(name, root, head_c, HAIR_REN, length=0.20, detail=1,
+    build_hair(name, root, head_c, HAIR_REN, length=0.20, detail=2,
                fringe="side", volume=1.02)
     heart(f"{name}_heart", (0.30, -0.16, 1.78), 0.040, HEART_SOFT, root,
           rotation=(0, 0, 0.25))
@@ -1000,6 +1155,10 @@ bpy.ops.mesh.primitive_cylinder_add(
     vertices=48, radius=1.48, depth=0.05, location=(0.55, FY, 0.46))
 finish(bpy.context.active_object, WATER)
 bpy.context.active_object.name = "FountainWater"
+bpy.ops.mesh.primitive_cylinder_add(
+    vertices=48, radius=1.44, depth=0.03, location=(0.55, FY, 0.40))
+finish(bpy.context.active_object, CAUSTICS)
+bpy.context.active_object.name = "FountainCaustics"
 tube("FountainPillar", [(0.55, FY, 0.42), (0.55, FY, 1.30)], 0.15, 0.11,
      STONE, radial=20)
 lathe("FountainUpperBasin", (0.55, FY),
@@ -1083,8 +1242,8 @@ def sakura(name, x, y, scale=1.0, blossoms=90):
         finish(blob, random.choice(canopy_mats), subdiv=1)
 
 
-sakura("SakuraLeft", -4.9, 1.9, 1.12, blossoms=110)
-sakura("SakuraRight", 5.1, 2.0, 1.12, blossoms=110)
+sakura("SakuraLeft", -4.9, 1.9, 1.12, blossoms=150)
+sakura("SakuraRight", 5.1, 2.0, 1.12, blossoms=150)
 sakura("SakuraBackLeft", -7.4, 6.6, 0.9, blossoms=60)
 sakura("SakuraBackRight", 7.6, 6.6, 0.9, blossoms=60)
 # foreground framing branches with blossoms (poster corners)
@@ -1106,7 +1265,7 @@ for side in (-1, 1):
         finish(blob, random.choice([SAKURA, SAKURA2, SAKURA_DEEP]), subdiv=1)
 
 # falling petals, ground petals, floating hearts, sparkles
-for i in range(130):
+for i in range(190):
     bpy.ops.mesh.primitive_plane_add(
         size=random.uniform(0.045, 0.10),
         location=(random.uniform(-6.5, 6.5), random.uniform(-3.6, 5.0),
@@ -1117,7 +1276,7 @@ for i in range(130):
                             random.uniform(0, 3))
     petal.scale = (1.0, 0.62, 1.0)
     finish(petal, PETAL if i % 3 else SAKURA2, smooth=False)
-for i in range(150):
+for i in range(220):
     bpy.ops.mesh.primitive_plane_add(
         size=random.uniform(0.045, 0.095),
         location=(random.uniform(-5.8, 5.8), random.uniform(-4.4, 5.2),
@@ -1142,13 +1301,35 @@ for i in range(46):
             random.uniform(0.5, 3.4)),
            random.uniform(0.008, 0.020), SPARKLE, subdiv=0)
 
+# Join the many small scenery meshes into a few big ones: with ~2000
+# separate objects the Cycles sync phase OOM-killed this VM; joined
+# (~950 objects) the same geometry renders fine. Characters untouched.
+for _gname, _pat in (("JoinedBlossoms", r"(blossom|Blossom)"),
+                     ("JoinedPetals", r"Petal"),
+                     ("JoinedSparkles", r"Sparkle"),
+                     ("JoinedBushes", r"Bush"),
+                     ("JoinedJoints", r"Joint")):
+    _objs = [o for o in bpy.data.objects
+             if o.type == "MESH" and o.parent is None
+             and re.search(_pat, o.name)]
+    if len(_objs) < 2:
+        continue
+    bpy.ops.object.select_all(action="DESELECT")
+    for _o in _objs:
+        _o.select_set(True)
+    bpy.context.view_layer.objects.active = _objs[0]
+    bpy.ops.object.convert(target="MESH")  # bake modifiers before joining
+    bpy.ops.object.join()
+    bpy.context.active_object.name = _gname
+    print(f"Joined {len(_objs)} objects into {_gname}")
+
 # ------------------------------------------------------------------ light/camera
 world = bpy.data.worlds.new("SunsetSky")
 bpy.context.scene.world = world
 world.use_nodes = True
 wnt = world.node_tree
 bg = wnt.nodes["Background"]
-bg.inputs[1].default_value = 0.85
+bg.inputs[1].default_value = 0.30
 wtex = wnt.nodes.new("ShaderNodeTexCoord")
 wsep = wnt.nodes.new("ShaderNodeSeparateXYZ")
 wramp = wnt.nodes.new("ShaderNodeValToRGB")
@@ -1160,7 +1341,26 @@ mid = wramp.color_ramp.elements.new(0.55)
 mid.color = (1.0, 0.62, 0.48, 1.0)                              # sunset orange
 wnt.links.new(wtex.outputs["Generated"], wsep.inputs["Vector"])
 wnt.links.new(wsep.outputs["Z"], wramp.inputs["Fac"])
-wnt.links.new(wramp.outputs["Color"], bg.inputs[0])
+# v4: real Nishita sky (low sun) tinted into the poster sunset gradient
+sky = wnt.nodes.new("ShaderNodeTexSky")
+sky.sky_type = "MULTIPLE_SCATTERING"
+sky.sun_elevation = math.radians(7.5)
+sky.sun_rotation = math.radians(215)
+sky.altitude = 120.0
+sky.air_density = 1.6
+sky.aerosol_density = 2.2
+sky.ozone_density = 1.4
+sky.sun_intensity = 1.15
+sky_mix = wnt.nodes.new("ShaderNodeMixRGB")
+sky_mix.blend_type = "MULTIPLY"
+sky_mix.inputs["Fac"].default_value = 0.55
+sky_mix.inputs[2].default_value = (1.35, 0.62, 0.72, 1.0)
+wnt.links.new(sky.outputs["Color"], sky_mix.inputs[1])
+world_mix = wnt.nodes.new("ShaderNodeMixRGB")
+world_mix.inputs["Fac"].default_value = 0.25
+wnt.links.new(wramp.outputs["Color"], world_mix.inputs[1])
+wnt.links.new(sky_mix.outputs["Color"], world_mix.inputs[2])
+wnt.links.new(world_mix.outputs["Color"], bg.inputs[0])
 
 
 def add_light(name, loc, energy, color, type_="SUN", rotation=(0, 0, 0),
@@ -1169,7 +1369,7 @@ def add_light(name, loc, energy, color, type_="SUN", rotation=(0, 0, 0),
     data.energy = energy
     data.color = color
     if type_ == "SUN":
-        data.angle = 0.045
+        data.angle = 0.075
     if type_ == "AREA":
         data.shape = "DISK"
         data.size = size
@@ -1181,12 +1381,12 @@ def add_light(name, loc, energy, color, type_="SUN", rotation=(0, 0, 0),
 
 
 # low warm sun from back-right, pink rim, soft frontal fill for Yuna's face
-add_light("SunsetSun", (8, 7, 6), 4.2, (1.0, 0.62, 0.45),
+add_light("SunsetSun", (8, 7, 6), 3.6, (1.0, 0.62, 0.45),
           rotation=(math.radians(58), 0, math.radians(128)))
 add_light("PinkRim", (-4.5, 2.5, 3.6), 380, (1.0, 0.38, 0.62),
           type_="AREA", rotation=(math.radians(78), 0, math.radians(150)),
           size=5.0)
-add_light("FaceFill", (-1.6, -5.5, 2.6), 150, (1.0, 0.82, 0.82),
+add_light("FaceFill", (-1.6, -5.5, 2.6), 90, (1.0, 0.82, 0.82),
           type_="AREA", rotation=(math.radians(72), 0, math.radians(-12)),
           size=4.0)
 add_light("CoolFill", (5, -6, 4), 90, (0.72, 0.78, 1.0),
@@ -1194,11 +1394,11 @@ add_light("CoolFill", (5, -6, 4), 90, (0.72, 0.78, 1.0),
           size=5.0)
 
 cam_data = bpy.data.cameras.new("Camera")
-cam_data.lens = 50
+cam_data.lens = 54
 cam = bpy.data.objects.new("Camera", cam_data)
 bpy.context.collection.objects.link(cam)
-cam.location = (-0.02, -4.85, 1.68)
-target = Vector((-0.05, 0.4, 1.16))
+cam.location = (-0.16, -4.42, 1.66)
+target = Vector((-0.10, 0.4, 1.20))
 cam.rotation_euler = (target - Vector(cam.location)).to_track_quat(
     "-Z", "Y").to_euler()
 bpy.context.scene.camera = cam
@@ -1206,17 +1406,26 @@ bpy.context.scene.camera = cam
 cam_data.dof.use_dof = True
 cam_data.dof.focus_distance = (Vector((-0.62, -1.15, 1.57))
                                - Vector(cam.location)).length
-cam_data.dof.aperture_fstop = 3.2
+cam_data.dof.aperture_fstop = 2.8
 
 # ------------------------------------------------------------------ render setup
 scene = bpy.context.scene
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
-scene.cycles.samples = int(os.environ.get("SAMPLES", "32"))
+scene.cycles.samples = int(os.environ.get("SAMPLES", "40"))
 scene.cycles.use_denoising = True
 scene.cycles.denoiser = "OPENIMAGEDENOISE"
-scene.cycles.max_bounces = 6
-scene.cycles.transparent_max_bounces = 6
+scene.cycles.max_bounces = 12
+scene.cycles.diffuse_bounces = 6
+scene.cycles.glossy_bounces = 8
+scene.cycles.transmission_bounces = 10
+scene.cycles.transparent_max_bounces = 12
+scene.cycles.volume_bounces = 2
+scene.cycles.caustics_reflective = True
+scene.cycles.caustics_refractive = True
+scene.cycles.blur_glossy = 0.6
+scene.cycles.sample_clamp_indirect = 12.0
+scene.cycles.use_light_tree = True
 scene.render.threads_mode = "FIXED"
 scene.render.threads = int(os.environ.get("THREADS", "3"))
 scene.render.resolution_x = 1280
@@ -1229,7 +1438,7 @@ scene.render.film_transparent = False
 try:
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "Medium High Contrast"
-    scene.view_settings.exposure = 0.15
+    scene.view_settings.exposure = -0.35
 except Exception:
     pass
 
@@ -1248,27 +1457,48 @@ def export_glb(root, filename):
     root.location = original
 
 
+# GLB export uses authored subdivision (render boost would bloat files)
+_boosted = []
+for _obj in bpy.data.objects:
+    for _mod in _obj.modifiers:
+        if _mod.type == "SUBSURF" and _mod.render_levels > _mod.levels:
+            _boosted.append((_mod, _mod.render_levels))
+            _mod.render_levels = _mod.levels
 export_glb(yuna, "yuna.glb")
 export_glb(ren, "ren.glb")
 export_glb(rival, "rival.glb")
+for _mod, _rl in _boosted:
+    _mod.render_levels = _rl
 
-depsgraph = bpy.context.evaluated_depsgraph_get()
-total_tris = 0
-yuna_tris = 0
-yuna_names = {o.name for o in yuna.children_recursive}
-for obj in bpy.data.objects:
-    if obj.type != "MESH":
-        continue
-    evaluated = obj.evaluated_get(depsgraph)
-    mesh = evaluated.to_mesh()
-    mesh.calc_loop_triangles()
-    tris = len(mesh.loop_triangles)
-    total_tris += tris
-    if obj.name in yuna_names:
-        yuna_tris += tris
-    evaluated.to_mesh_clear()
-print(f"STATS objects={len(bpy.data.objects)} total_tris={total_tris} "
-      f"yuna_tris={yuna_tris}")
+# Memory-safe triangle estimate: base-mesh triangles scaled by each
+# object's subdivision levels (evaluating every mesh OOM-killed the build).
+def _est_tris(obj, render=False):
+    mesh = obj.data
+    tris = sum(max(len(poly.vertices) - 2, 0) for poly in mesh.polygons)
+    for mod in obj.modifiers:
+        if mod.type == "SUBSURF":
+            levels = mod.render_levels if render else mod.levels
+            tris *= 4 ** levels
+        elif mod.type == "SOLIDIFY":
+            tris *= 2
+    return tris
+
+
+char_roots = {"Yuna": yuna, "Ren": ren, "Rival": rival, "Rival2": rival2}
+char_names = {name: {o.name for o in root.children_recursive}
+              for name, root in char_roots.items()}
+total_tris = sum(_est_tris(o) for o in bpy.data.objects if o.type == "MESH")
+render_tris = sum(_est_tris(o, render=True)
+                  for o in bpy.data.objects if o.type == "MESH")
+char_tris = {name: sum(_est_tris(o) for o in bpy.data.objects
+                       if o.type == "MESH" and o.name in names)
+             for name, names in char_names.items()}
+char_render = {name: sum(_est_tris(o, render=True) for o in bpy.data.objects
+                         if o.type == "MESH" and o.name in names)
+               for name, names in char_names.items()}
+print(f"STATS objects={len(bpy.data.objects)} total_tris_est={total_tris} "
+      f"render_tris_est={render_tris} " +
+      " ".join(f"{n}={char_tris[n]}/{char_render[n]}" for n in char_roots))
 
 bpy.ops.wm.save_as_mainfile(
     filepath=os.path.join(BLENDER_DIR, "yandere-demonia.blend"))

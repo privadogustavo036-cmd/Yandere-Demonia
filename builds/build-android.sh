@@ -51,7 +51,7 @@ echo "Packaging APK (aapt2)..."
   --manifest builds/android/AndroidManifest.xml \
   -A builds/android/assets \
   --min-sdk-version 24 --target-sdk-version 35 \
-  --version-code 4 --version-name "0.5.0"
+  --version-code 6 --version-name "0.5.0"
 (cd "$WORK/dex" && zip -q "$WORK/unsigned.apk" classes.dex)
 
 echo "Aligning and signing (debug key)..."

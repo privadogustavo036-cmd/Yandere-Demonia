@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native Vulkan build: pure NativeActivity, no Java/Kotlin code.
+     minSdk 26 guarantees Vulkan 1.0 on the device; the app queries the
+     driver's real API version at runtime and adapts (1.4 not assumed). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.obsessiveheart.vulkan">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+
+    <!-- 0x400000 == Vulkan 1.0 feature version encoding. -->
+    <uses-feature android:name="android.hardware.vulkan.version"
+        android:version="0x400000" android:required="true" />
+    <uses-feature android:name="android.hardware.vulkan.level"
+        android:version="0" android:required="true" />
+
+    <application android:label="Obsessive Heart Vulkan"
+        android:hasCode="false"
+        android:extractNativeLibs="true">
+        <activity android:name="android.app.NativeActivity"
+            android:exported="true"
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:screenOrientation="landscape">
+            <meta-data android:name="android.app.lib_name"
+                android:value="obsessiveheart" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

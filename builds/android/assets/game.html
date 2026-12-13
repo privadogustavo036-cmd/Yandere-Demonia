@@ -35,17 +35,33 @@
   #bag button{font-size:12px;padding:6px 9px;border-radius:99px;opacity:.45}
   #bag button.owned{opacity:1;background:linear-gradient(180deg,#d81b6a,#8f0f47)}
   #bag button.used{opacity:.25;text-decoration:line-through}
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;
+    box-shadow:inset 0 0 90px 34px rgba(120,0,20,.85);transition:opacity .6s}
+  body.dark{background:radial-gradient(120% 100% at 50% 0%,#1c0a24,#050208 75%)}
+  body.dark h1{color:#ff3b6b}
+  body.dark #mission{background:#2a1220;color:#ffb9cf;border-color:#7a1f3d}
+  #dialogue{display:none;background:#fff3f8;color:#5b2140;border:2px solid #ff2e7e;
+    border-radius:14px;padding:10px 12px;margin:0 0 8px;font-size:14px}
+  body.dark #dialogue{background:#1d0b18;color:#ffd7e6;border-color:#a31355}
+  #dialogue.show{display:block}
+  #dialogue .speaker{font-weight:800;color:#d81b6a}
+  #dialogue .choices{display:grid;gap:6px;margin-top:8px}
+  #dialogue .choices button{font-size:13.5px;text-align:left;padding:9px 12px;border-radius:10px}
+  #inner{text-align:center;font-size:12.5px;font-style:italic;opacity:.9;margin:0 0 8px}
   .big{background:linear-gradient(180deg,#ff4d94,#c2185b)!important;font-weight:800;
        font-size:16px!important;padding:12px 22px;border-radius:99px}
 </style>
 </head>
 <body>
+<div id="vignette"></div>
 <div id="wrap">
   <h1>Obsessive Heart <small>v0.5.0</small></h1>
   <div id="sub">Sakura Academy — complete the Day 1-3 missions.<br>
   Yuna (21) and Ren (22): hearts, stalking, gifts, rivals and a confession under the sakura.</div>
   <div id="mission" style="background:#fff3f8;color:#5b2140;border:1px solid #f3b8d2;
        border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:13.5px;text-align:center"></div>
+  <div id="dialogue"></div>
+  <div id="inner"></div>
   <div id="bag" style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin:0 0 8px"></div>
   <div id="rels" style="text-align:center;font-size:12.5px;margin:0 0 8px;opacity:.95"></div>
   <div id="stage">
@@ -59,6 +75,7 @@
     <div class="bar">💗 Obsession<div class="track"><div class="fill" id="obs" style="background:#ff2e7e"></div></div></div>
     <div class="bar">👀 Suspicion<div class="track"><div class="fill" id="sus" style="background:#ffc233"></div></div></div>
     <div class="bar">🧠 Sanity<div class="track"><div class="fill" id="san" style="background:#57d7ff"></div></div></div>
+    <div class="bar">🩸 Brutality <span id="band"></span><div class="track"><div class="fill" id="brut" style="background:#a31355"></div></div></div>
   </div>
   <div id="msg"></div>
   <div id="pad">
@@ -97,6 +114,7 @@ const W=28,H=16,T=30,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 let player,ren,teacher,rivals,hearts,obs,sus,san,tick,over,paused,msg,hidden,lastDir,dashCd,renDir,won;
 let missionIndex,missionsCompleted,observeTurns,hideTurns,giftGiven,seenByTeacher;
 let items,renRel,ending;
+let brutality,activeDialogue,dialogueRival,chemistrySeen,lastFlirtTick,lastParanoiaTick,seenDialogues;
 const ITEM_DEFS=[
  {id:'locker_key',name:'Locker Key',icon:'K',emoji:'🔑',x:5,y:2,consumable:false},
  {id:'sleep_potion',name:'Sleep Potion',icon:'P',emoji:'🧪',x:25,y:13,consumable:true},
@@ -115,6 +133,192 @@ const MISSIONS=[
  {id:'day3_gift',day:3,title:'A Quiet Gift',objective:'Pick up the Gift (🎁) and give it to Ren with 💌',target:1,san:14,obs:8},
  {id:'day3_final_heart',day:3,title:'The Last Fragment',objective:'Collect the 5th heart fragment',target:5,san:10,obs:4},
  {id:'day3_confess',day:3,title:'Under the Sakura',objective:'Confess to Ren with 💌 (relationship 50+)',target:1,san:0,obs:0}];
+
+const DIALOGUES={
+ ren_chemistry:{speaker:'Ren',line:'Yuna, are you okay? Can you tell me where the chemistry class is?',choices:[
+  {text:'Of course! Chemistry is past the fountain. Want me to walk you there?',tone:'sweet',ren:8,brut:-5,san:4,obs:2,response:"Ren smiles. 'You are a lifesaver, Yuna.' Her heart does a little somersault."},
+  {text:'Um... t-that way. Sorry, I get nervous around you...',tone:'shy',ren:5,brut:-2,obs:5,response:"Ren chuckles softly. 'Cute. Thanks, Yuna.'"},
+  {text:'Why? Who are you meeting in chemistry class?',tone:'jealous',ren:2,brut:7,san:-3,obs:8,response:"Ren blinks. 'Just... class?' Yuna memorizes his schedule anyway."},
+  {text:'Chemistry? I know every room you enter. Every. Single. One.',tone:'psychopath',ren:-4,brut:16,san:-6,obs:12,sus:4,response:'Ren laughs nervously and backs away. Inside, Yuna is delighted.'}]},
+ ren_gift:{speaker:'Ren',line:'For me? Yuna, you really did not have to...',choices:[
+  {text:'I wanted to. You deserve nice things, Ren.',tone:'sweet',ren:35,brut:-6,san:8,obs:3,response:'Ren beams and holds the gift like treasure. Relationship way up! 🎁'},
+  {text:'I-it is nothing special. Please take it...',tone:'shy',ren:30,brut:-3,san:5,obs:6,response:"Ren opens it gently. 'It is perfect. Thank you.'"},
+  {text:'Take it. And remember who gave it to you. Only me.',tone:'jealous',ren:22,brut:8,obs:10,response:'Ren nods quickly. The message landed - maybe too well.'},
+  {text:'Keep it close. I will know if you throw it away. I always know.',tone:'psychopath',ren:12,brut:16,san:-6,obs:14,sus:4,response:'Ren hugs the gift, smiling with a hint of fear. Yuna savors it.'}]},
+ rival_flirt:{speaker:'Rival',line:'Ren, your smile should be illegal. Walk me to class?',choices:[
+  {text:'Excuse me, Ren and I were just talking. Join us?',tone:'sweet',ren:4,rival:5,brut:-5,san:4,response:'Yuna defuses it with a smile. The rival backs off, confused.'},
+  {text:'He is busy. With me. Forever, actually.',tone:'jealous',ren:2,rival:-15,brut:8,san:-3,obs:8,sus:2,response:'The rival retreats. Ren looks flattered and slightly alarmed.'},
+  {text:'Walk away. Now. Before the petals turn black.',tone:'psychopath',rival:-30,brut:16,san:-6,obs:12,sus:6,response:'Her eyes flash red. The rival flees the courtyard, trembling. 😱'},
+  {text:'(Watch in silence. Memorize her face.)',tone:'obsessive',ren:-6,rival:-5,brut:4,san:-6,obs:14,response:'The flirting continues. Something inside Yuna starts to crack.'}]},
+ teacher_wallet:{speaker:'Yuna (inner voice)',line:"Teacher Kaede's hand just brushed Ren's wallet. HIS WALLET. Why is she touching his things?!",choices:[
+  {text:'Breathe. She is a teacher. It means nothing. Breathe.',tone:'calm',teacher:5,brut:-8,san:10,obs:-4,response:'Yuna unclenches her fists. The paranoia ebbs, for now.'},
+  {text:'Excuse me, teacher, is everything alright here?',tone:'sweet',teacher:3,brut:-3,san:4,response:'Kaede nods politely. Crisis averted, horns hidden.'},
+  {text:"Why were you touching Ren's wallet, teacher?",tone:'jealous',teacher:-15,brut:12,san:-5,obs:10,sus:15,response:"Kaede's eyes narrow. 'Watch your tone, Yuna.' Suspicion rises."},
+  {text:'(Stare. Do not blink. Let her feel it.)',tone:'psychopath',teacher:-25,brut:18,san:-8,obs:14,sus:25,response:'The air goes cold. Kaede steps back - and starts watching Yuna.'}]},
+ scared_rival:{speaker:'Rival',line:'P-please... I did not know Ren was yours. I swear!',choices:[
+  {text:'Go. And be happy - just far away from Ren.',tone:'sweet',rival:10,brut:-4,san:5,obs:-2,response:'She nods and runs, grateful to be spared.'},
+  {text:'Sorry... I lost control for a second. Are you okay?',tone:'calm',rival:20,brut:-10,san:8,obs:-4,response:'She stares, stunned by the apology, and hurries away.'},
+  {text:'Remember this feeling next time you look at him.',tone:'jealous',rival:-20,brut:14,san:-4,obs:8,sus:3,response:'She will remember. Oh, she will remember.'},
+  {text:'Run. I love it when they run.',tone:'psychopath',rival:-30,brut:18,san:-8,obs:12,sus:6,response:'Yuna giggles as the rival disappears. She is starting to enjoy this. 😈'}]},
+ ren_library:{speaker:"Ren",line:"Yuna, you found my hiding spot. The library is quieter than the courtyard, right?",choices:[
+  {text:"Quiet, warm, and full of stories. Mind if I read beside you?",tone:"sweet",ren:9,brut:-5,san:6,obs:2,response:"Ren slides a book toward her. 'This one reminded me of you.'"},
+  {text:"I-I only came because the sakura petals told me to...",tone:"shy",ren:6,brut:-2,san:2,obs:6,response:"Ren laughs under his breath. 'Then thank the petals for me.'"},
+  {text:"Who were you hiding from, Ren? Give me names.",tone:"jealous",ren:2,brut:7,san:-3,obs:8,response:"Ren raises both hands. 'Homework. Just homework, I promise.'"},
+  {text:"I memorized your seat, your shelf, your breathing pattern.",tone:"psychopath",ren:-4,brut:15,san:-6,obs:12,sus:3,response:"Ren closes his book very slowly. Yuna glows with pride."}
+ ]},
+ ren_rooftop_lunch:{speaker:"Ren",line:"The rooftop wind is perfect today. Want half of my melon bread, Yuna?",choices:[
+  {text:"Only if you take half of mine. That is the rule of cute lunches.",tone:"sweet",ren:10,brut:-6,san:8,obs:2,response:"They trade halves like a tiny ceremony. Ren looks genuinely happy."},
+  {text:"Sharing food with you... my heart is going to file a complaint.",tone:"shy",ren:7,brut:-3,san:3,obs:7,response:"Ren grins. 'Tell your heart I said sorry. And thanks.'"},
+  {text:"Did anyone else offer you lunch today? Anyone at all?",tone:"jealous",ren:3,brut:8,san:-3,obs:9,response:"Ren shakes his head. 'You are the first. You usually are.'"},
+  {text:"Eat. I counted every bite you took yesterday. Finish it.",tone:"psychopath",ren:-3,brut:15,san:-6,obs:12,sus:4,response:"Ren eats. Quickly. Yuna watches like a hawk in a pink dress."}
+ ]},
+ ren_rain:{speaker:"Ren",line:"Oh no, the rain caught us. Yuna, did you bring an umbrella?",choices:[
+  {text:"One umbrella, two people. Scoot closer, Ren.",tone:"sweet",ren:11,brut:-6,san:7,obs:4,response:"Shoulder to shoulder under the umbrella, the rain sounds like applause."},
+  {text:"I forgot mine on purpose... I mean, by accident! Accident!",tone:"shy",ren:8,brut:-2,san:2,obs:8,response:"Ren pretends not to hear the first part, smiling at the puddles."},
+  {text:"If some girl offers you hers, say no. Politely. Firmly.",tone:"jealous",ren:3,brut:8,san:-3,obs:9,response:"Ren nods. 'One umbrella policy. Got it.'"},
+  {text:"Rain cannot wash away my scent from you, Ren. Nothing can.",tone:"psychopath",ren:-4,brut:16,san:-7,obs:13,sus:4,response:"Ren steps under the umbrella anyway. Brave boy."}
+ ]},
+ ren_festival:{speaker:"Ren",line:"The academy festival is coming. Will you watch the fireworks with me, Yuna?",choices:[
+  {text:"Yes! I will bring sparklers, snacks, and my best smile.",tone:"sweet",ren:12,brut:-7,san:9,obs:3,response:"Ren's ears turn pink. 'Then it is a date. A festival date.'"},
+  {text:"Fireworks with you... I might faint before the first one.",tone:"shy",ren:8,brut:-3,san:4,obs:8,response:"Ren offers his arm. 'Then lean on me. Problem solved.'"},
+  {text:"Watch them with me. Only me. No wandering eyes.",tone:"jealous",ren:4,brut:8,san:-3,obs:10,response:"Ren chuckles. 'You are hard to look away from anyway.'"},
+  {text:"If a firework spells your name, Ren, that was me. All of them were me.",tone:"psychopath",ren:-3,brut:16,san:-6,obs:14,sus:5,response:"Ren looks at the sky with new respect and mild fear."}
+ ]},
+ ren_notices:{speaker:"Ren",line:"Yuna... people have been acting strange around you lately. Is everything okay?",choices:[
+  {text:"I am okay, Ren. I just get nervous because I care about you.",tone:"honest",ren:9,brut:-6,san:6,obs:-2,response:"Ren softens. 'Then let me care back a little, okay?'"},
+  {text:"Strange? M-me? I am the most normal girl here. Probably.",tone:"shy",ren:5,brut:-2,obs:6,response:"Ren smiles, unconvinced but kind. 'Normal. Sure.'"},
+  {text:"Who said that? Tell me who has been talking about me.",tone:"jealous",ren:1,brut:10,san:-5,obs:11,sus:3,response:"Ren winces. 'Nobody. Forget I asked.' Yuna does not forget."},
+  {text:"They act strange because they know. Everyone knows you are mine.",tone:"psychopath",ren:-6,brut:18,san:-8,obs:15,sus:8,response:"Ren goes quiet. The sakura petals suddenly feel like ash."}
+ ]},
+ rival_corridor:{speaker:"Rival",line:"Watch where you are going, Yuna. Some of us have somewhere to be.",choices:[
+  {text:"Sorry! The hallway is narrow. After you.",tone:"sweet",rival:8,brut:-5,san:5,obs:-2,response:"She blinks, disarmed, and sweeps past with less venom."},
+  {text:"S-sorry... I was thinking about Ren again...",tone:"shy",rival:3,brut:-2,san:1,obs:5,response:"She snorts. 'Of course you were.' But she moves aside."},
+  {text:"Some of us are going to Ren. That would be me. Move.",tone:"jealous",rival:-14,brut:9,san:-3,obs:8,sus:2,response:"Her smile turns sharp. The corridor feels colder."},
+  {text:"Bump into me again and the hallway will remember you fondly.",tone:"psychopath",rival:-28,brut:17,san:-6,obs:12,sus:6,response:"She backs against the wall, pale, and lets Yuna pass like royalty."}
+ ]},
+ rival_help:{speaker:"Rival",line:"Ugh, my notes scattered everywhere... Yuna, could you help me pick them up?",choices:[
+  {text:"Of course. Two pairs of hands, half the disaster.",tone:"sweet",rival:18,brut:-7,san:7,obs:-3,response:"She stares. 'You are... actually nice?' The notes get gathered fast."},
+  {text:"Okay, but if there is a love letter to Ren in here, I will cry.",tone:"shy",rival:10,brut:-3,san:3,obs:5,response:"She laughs despite herself. 'No letters. Just math. Tragic math.'"},
+  {text:"I will help. Then you owe me distance from Ren.",tone:"jealous",rival:-6,brut:8,san:-3,obs:8,response:"She gathers her notes in silence. Debt recorded."},
+  {text:"Pick them up yourself. I enjoy watching you kneel.",tone:"psychopath",rival:-24,brut:16,san:-6,obs:11,sus:5,response:"She scrambles for her notes and flees, clutching them like a shield."}
+ ]},
+ rival_rumor:{speaker:"Rival",line:"Have you heard the rumor? Someone saw horns near the fountain last night...",choices:[
+  {text:"Horns? Probably a costume. The drama club is dramatic.",tone:"sweet",rival:6,brut:-4,san:4,sus:-6,response:"She shrugs. 'Maybe.' The rumor loses a little air."},
+  {text:"That is scary... hold my hand? No? Okay.",tone:"shy",rival:4,brut:-2,san:1,obs:4,sus:-3,response:"She rolls her eyes, but the rumor sounds sillier out loud."},
+  {text:"Careful spreading rumors. They have a way of finding their source.",tone:"jealous",rival:-16,brut:10,san:-4,obs:9,sus:4,response:"Her smile falters. 'It was just a joke, Yuna.'"},
+  {text:"Horns, wings, and a tail. Tell everyone. I dare you.",tone:"psychopath",rival:-30,brut:18,san:-7,obs:13,sus:10,response:"She goes white. The rumor dies on her lips, buried by fear."}
+ ]},
+ teacher_office:{speaker:"Teacher Kaede",line:"Yuna. A word in my office, please. You have been... distracted lately.",choices:[
+  {text:"Yes, teacher. I will focus harder, I promise.",tone:"sweet",teacher:10,brut:-5,san:5,obs:-2,sus:-8,response:"Kaede studies her, then nods. 'See that you do.'"},
+  {text:"Distracted? I was just admiring the sakura. And Ren. Mostly Ren.",tone:"honest",teacher:4,brut:-2,san:2,obs:5,response:"Kaede sighs the sigh of teachers everywhere. 'At least you are honest.'"},
+  {text:"Distracted by what, exactly? Who reported me?",tone:"jealous",teacher:-10,brut:9,san:-4,obs:8,sus:8,response:"Kaede's pen stops moving. 'That reaction is noted, Yuna.'"},
+  {text:"(Smile with too many teeth. Say nothing.)",tone:"psychopath",teacher:-20,brut:16,san:-7,obs:12,sus:16,response:"Kaede closes her notebook slowly. 'We will talk again.'"}
+ ]},
+ teacher_praise:{speaker:"Teacher Kaede",line:"Your last essay was excellent, Yuna. Whatever you are doing, keep it up.",choices:[
+  {text:"Thank you, teacher! I wrote it under the sakura.",tone:"sweet",teacher:12,brut:-6,san:8,obs:-3,sus:-6,response:"Kaede almost smiles. Almost. 'The sakura suits you.'"},
+  {text:"R-really? I only rewrote it eleven times...",tone:"shy",teacher:8,brut:-3,san:5,obs:3,sus:-3,response:"'Eleven drafts,' Kaede murmurs. 'That explains the polish.'"},
+  {text:"Did Ren read it? Did he say anything about me?",tone:"jealous",teacher:-4,brut:7,san:-2,obs:9,sus:2,response:"Kaede pinches the bridge of her nose. 'Focus, Yuna.'"},
+  {text:"I can write about other things too, teacher. Darker things.",tone:"psychopath",teacher:-14,brut:15,san:-6,obs:12,sus:10,response:"Kaede's praise dies in her throat. She watches Yuna leave."}
+ ]},
+ teacher_warning:{speaker:"Teacher Kaede",line:"Yuna, this is a warning. The other students are frightened of you.",choices:[
+  {text:"I understand, teacher. I will be gentler. I mean it.",tone:"calm",teacher:10,brut:-9,san:7,obs:-4,sus:-12,response:"Kaede exhales. 'Good. Gentle suits you better than you think.'"},
+  {text:"Frightened? But I practiced my cute smile all morning...",tone:"shy",teacher:5,brut:-4,san:3,obs:2,sus:-6,response:"Something in Kaede softens. 'Keep practicing, then.'"},
+  {text:"Frightened students stay away from Ren. That is convenient.",tone:"jealous",teacher:-14,brut:12,san:-5,obs:10,sus:12,response:"Kaede's voice drops. 'That attitude ends now, Yuna.'"},
+  {text:"Good. Fear is honest. Fear keeps what is mine safe.",tone:"psychopath",teacher:-24,brut:18,san:-8,obs:14,sus:22,response:"The office goes silent. Kaede reaches for her phone, slowly."}
+ ]},
+ yuna_mirror:{speaker:"Yuna (inner voice)",line:"The locker door reflects a girl with horns. Cute horns. Terrifying smile. Which one is real?",choices:[
+  {text:"Both. Cute and terrifying can share a face.",tone:"calm",brut:-6,san:9,obs:-3,response:"Yuna fixes her ribbon. The reflection winks back, almost kindly."},
+  {text:"If Ren saw this face... would he still smile?",tone:"shy",ren:4,brut:-3,san:4,obs:6,response:"Her heart answers before her fear can: he smiled yesterday."},
+  {text:"The terrifying one. Let the rivals see her first.",tone:"jealous",brut:10,san:-4,obs:9,response:"Her eyes flash red in the reflection. Perfect."},
+  {text:"Real? I am the only real thing in this academy. Ren is mine.",tone:"psychopath",brut:17,san:-7,obs:14,response:"The reflection grins wider than Yuna does. She grins back."}
+ ]},
+ yuna_dream:{speaker:"Yuna (inner voice)",line:"In the dream, Ren holds her hand under black sakura. 'Stay,' he says. The petals turn to hearts.",choices:[
+  {text:"I will stay, Ren. In dreams and in daylight.",tone:"sweet",ren:8,brut:-7,san:10,obs:-4,response:"Yuna wakes hugging her pillow, determined and strangely peaceful."},
+  {text:"Stay? Even with the horns? Even with... everything?",tone:"shy",ren:6,brut:-3,san:6,obs:5,response:"Dream-Ren squeezes her hand. She wakes up blushing."},
+  {text:"Stay, and never look at anyone else. Promise me in the dream too.",tone:"jealous",ren:2,brut:9,san:-3,obs:11,response:"Dream-Ren promises. Real Yuna writes it down, just in case."},
+  {text:"Stay forever. I will lock the dream so you cannot leave.",tone:"psychopath",ren:-2,brut:17,san:-7,obs:15,response:"She wakes smiling at the ceiling. Forever sounds short, honestly."}
+ ]},
+ confession:{speaker:'Ren',line:'Yuna... the sakura, the hearts, all of this. What are you trying to tell me?',choices:[
+  {text:'Ren, I love you. The real me - horns, wings, everything. Will you stay?',tone:'sweet',ren:10,brut:-8,san:10,obs:-6,response:"Ren takes her hands. 'I stay. All of you.'"},
+  {text:'I am a demon, Ren. I hid it because I was afraid of losing you.',tone:'honest',ren:6,brut:-2,san:6,response:"Ren breathes out slowly. 'Thank you for trusting me.'"},
+  {text:'You are mine, Ren. You always were. Say yes.',tone:'obsessive',ren:2,brut:8,san:-3,obs:10,response:"Ren swallows, then smiles. 'Yes. I am yours.'"},
+  {text:'Say yes, Ren. You do not want to see what happens if you say no.',tone:'psychopath',ren:-5,brut:16,san:-8,obs:16,sus:8,response:'Ren says yes with shaking hands. Yuna has never been happier.'}]}
+};
+const brutalityBand=()=>brutality<20?'Sweet':brutality<40?'Jealous':brutality<60?'Obsessive':brutality<80?'Paranoid':'Psychopath';
+const innerVoice=()=>brutality>=80?'They all fear me now. Good. Fear keeps Ren mine.':
+  brutality>=60?"Someone touched his wallet. Someone is always touching his things...":
+  brutality>=40?'Mine. He is mine. Why do they keep looking at him?':
+  brutality>=20?'Just be cute, Yuna. Cute girls get confessions.':
+  'Today will be a good day. Ren smiled at me once already.';
+const changeBrutality=d=>{brutality=Math.max(0,Math.min(100,brutality+d));};
+const renGain=base=>brutality<20?base+2:brutality>=80?Math.max(0,base>>1):brutality>=60?Math.max(0,base-1):base;
+function dialogueLine(id){
+  if(id==='ren_notices'&&brutality>=60)
+    return 'Yuna... the other students cross the hall to avoid you. '+
+           'And your eyes... they were red just now, were they not?';
+  return DIALOGUES[id].line;
+}
+function startDialogue(id,rivalIdx=-1){
+  activeDialogue=id;dialogueRival=rivalIdx;seenDialogues.add(id);
+  const d=DIALOGUES[id];
+  const speaker=(d.speaker==='Rival'&&rivalIdx>=0)?rivals[rivalIdx].name:d.speaker;
+  msg=speaker+': "'+dialogueLine(id)+'"';
+}
+function chooseDialogue(index){
+  if(!activeDialogue)return;
+  const scene=DIALOGUES[activeDialogue],c=scene.choices[index];
+  if(!c){msg='Choose an answer above.';return;}
+  const id=activeDialogue;activeDialogue=null;
+  renRel=clampRel(renRel+(c.ren||0));
+  teacher.rel=clampRel(teacher.rel+(c.teacher||0));
+  if(dialogueRival>=0)rivals[dialogueRival].rel=clampRel(rivals[dialogueRival].rel+(c.rival||0));
+  changeBrutality(c.brut||0);
+  san=Math.max(0,Math.min(100,san+(c.san||0)));
+  obs=Math.max(0,Math.min(100,obs+(c.obs||0)));
+  sus=Math.max(0,Math.min(100,sus+(c.sus||0)));
+  msg=c.response;
+  if(['rival_flirt','rival_corridor','rival_help','rival_rumor'].includes(id)
+     &&c.tone==='psychopath'&&dialogueRival>=0){
+    rivals[dialogueRival].scared=true;updateMissions();
+  }
+  if(id==='ren_gift'&&!giftGiven){
+    giftGiven=true;items.find(i=>i.id==='gift').used=true;updateMissions();
+  }
+  dialogueRival=-1;
+  if(id==='confession'){
+    missionsCompleted=8;
+    ending=brutality>=80?'dark_confession':renRel>=90?'special_confession':
+           brutality<20?'sweet_confession':'confession';
+    endGame(true,msg+(ending==='dark_confession'
+      ?' DARK ENDING: Ren is hers - and the whole academy knows to be afraid. 🖤'
+      :ending==='special_confession'?" SPECIAL ENDING: 'I knew. I love you anyway.' 💗"
+      :ending==='sweet_confession'?' SWEET ENDING: love, won gently, under the sakura. 🌸'
+      :' GOOD ENDING: Ren accepts the real demon girl.'));
+  }
+}
+function checkEvents(important){
+  if(over||activeDialogue)return;
+  if(hidden&&!seenDialogues.has('yuna_mirror')){startDialogue('yuna_mirror');return;}
+  if(hidden&&missionIndex>=4&&!seenDialogues.has('yuna_dream')){startDialogue('yuna_dream');return;}
+  if(brutality>=60&&tick-lastParanoiaTick>=30&&dist(teacher,ren)<=4){
+    lastParanoiaTick=tick;startDialogue('teacher_wallet');return;
+  }
+  if(brutality>=60&&tick%37===0&&!important){
+    san=Math.max(0,san-3);obs=Math.min(100,obs+4);
+    msg="Paranoia: did someone just touch Ren's wallet?! Yuna's claws ache.";
+    return;
+  }
+  const interval=brutality<20?35:brutality<40?50:brutality<60?80:100000;
+  if(missionIndex>=2&&tick-lastFlirtTick>=interval){
+    for(let i=0;i<rivals.length;i++){
+      const r=rivals[i];
+      if(!r.scared&&!r.eliminated&&dist(r,ren)<=5&&dist(player,ren)<=9){
+        lastFlirtTick=tick;startDialogue('rival_flirt',i);return;
+      }
+    }
+  }
+}
+
 const collected=()=>5-hearts.length;
 function missionProgress(){
   switch(missionIndex){
@@ -165,6 +369,8 @@ function reset(){
   giftGiven=false;seenByTeacher=false;
   items=ITEM_DEFS.map(d=>({...d,owned:false,used:false}));
   renRel=10;ending='';
+  brutality=20;activeDialogue=null;dialogueRival=-1;
+  chemistrySeen=false;lastFlirtTick=-999;lastParanoiaTick=-999;seenDialogues=new Set();
   msg='Day 1 at Sakura Academy. Mission: collect 2 heart fragments.';
   hideOverlay(); updateHud();
 }
@@ -197,8 +403,18 @@ const sfx={
   bad:()=>beep(140,.3,'sawtooth',.05),
   win:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.22),i*130))
 };
-function moveNpc(n){
+function moveNpc(n,isRival=false){
   if(n.scared||n.eliminated)return;
+  if(isRival&&brutality>=60&&!hidden&&dist(n,player)<=4){ // fear aura: rivals flee
+    let best=[n.x,n.y],bestDist=dist(n,player);
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=n.x+dx,ny=n.y+dy;
+      if(walk(nx,ny)&&!occupied(nx,ny,n)&&Math.abs(nx-player.x)+Math.abs(ny-player.y)>bestDist){
+        best=[nx,ny];bestDist=Math.abs(nx-player.x)+Math.abs(ny-player.y);
+      }
+    }
+    n.x=best[0];n.y=best[1];return;
+  }
   let [tx,ty]=n.route[n.wp];
   if(n.x===tx&&n.y===ty){n.wp=(n.wp+1)%n.route.length;[tx,ty]=n.route[n.wp];}
   // BFS: walks around walls/desks (the teacher used to freeze at (24,10)).
@@ -230,18 +446,20 @@ function eliminateRival(r,method){
   const witnessed=teacherWitnesses();
   r.eliminated=true;r.method=method;r.rel=clampRel(r.rel-100);
   rivals.forEach(o=>{if(o!==r&&!o.eliminated&&!o.scared)o.rel=clampRel(o.rel-20);});
+  const darkDiscount=brutality>=80?8:brutality>=60?4:0;
   if(method==='banishment'){
-    san=Math.max(0,san-(hasItem('demon_amulet')?12:25));
-    obs=Math.min(100,obs+12);sus=Math.min(100,sus+(witnessed?45:10));
+    san=Math.max(0,san-Math.max(0,(hasItem('demon_amulet')?12:25)-darkDiscount));
+    obs=Math.min(100,obs+12);sus=Math.min(100,sus+(witnessed?45:10));changeBrutality(22);
     msg=r.name+' was banished to the demon realm in a swirl of black petals. Gone. 🌀';
   }else if(method==='sleep_potion'){
-    san=Math.max(0,san-5);obs=Math.min(100,obs+6);
-    sus=Math.min(100,sus+(witnessed?30:5));
+    san=Math.max(0,san-Math.max(0,5-darkDiscount));obs=Math.min(100,obs+6);
+    sus=Math.min(100,sus+(witnessed?30:5));changeBrutality(14);
     msg=r.name+' sipped the sleep potion and will nap through the rest of the day. 🧪';
   }else{
-    obs=Math.min(100,obs+3);sus=Math.min(100,sus+(witnessed?10:2));
+    obs=Math.min(100,obs+3);sus=Math.min(100,sus+(witnessed?10:2));changeBrutality(8);
     msg='The anonymous letter worked: '+r.name+' was expelled after the scandal. ✉️';
   }
+  if(brutality>=80)msg+=' Yuna smiles. She is starting to enjoy this. 😈';
   if(witnessed){teacher.rel=clampRel(teacher.rel-25);msg+=' Teacher Kaede saw something!';}
   sfx.scare();updateMissions();
 }
@@ -276,12 +494,12 @@ function useItem(slot){
   if(item.id==='camera'){
     const d=dist(player,ren);
     if(d>=2&&d<=4){
-      obs=Math.min(100,obs+5);renRel=clampRel(renRel+2);
+      obs=Math.min(100,obs+5);renRel=clampRel(renRel+renGain(2));changeBrutality(1);
       if(missionIndex===1)observeTurns++;
       msg='Click! A perfect photo of Ren for the secret album. 📷';sfx.heart();
     }else{
       const r=rivals.find(r=>!r.scared&&!r.eliminated&&dist(player,r)<=3);
-      if(r){r.rel=clampRel(r.rel-10);msg='Click! Evidence photo of '+r.name+'. 📷';}
+      if(r){r.rel=clampRel(r.rel-10);changeBrutality(4);msg='Click! Evidence photo of '+r.name+'. 📷';}
       else msg='Nothing worth photographing here. Get 2-4 tiles from Ren.';
     }
     return;
@@ -298,43 +516,62 @@ function interact(){
   if(dist(player,ren)<=1){
     if(hearts.length===0&&missionIndex>=7){
       if(renRel>=50){
-        missionsCompleted=8;
-        ending=renRel>=90?'special_confession':'confession';
-        endGame(true,ending==='special_confession'
-          ?"Under the sakura, Yuna confesses everything - horns, wings, obsession. Ren smiles: 'I knew. I love you anyway.' SPECIAL ENDING! 💗"
-          :'Under the sakura, Yuna confesses… and Ren accepts the real demon girl! All missions complete!');
+        startDialogue('confession');
       }else{
         msg='Ren is not close enough yet (relationship '+renRel+'/50). Talk, gift, take photos first.';
       }
       return true;
     }
     if(!giftGiven&&hasItem('gift')){
-      giftGiven=true;
-      items.find(i=>i.id==='gift').used=true;
-      san=Math.min(100,san+10);renRel=clampRel(renRel+30);
-      msg='Yuna hands over the gift. Ren beams - relationship up! 🎁';
-      sfx.heart();updateMissions();
+      startDialogue('ren_gift');sfx.heart();
       return true;
+    }
+    if(!chemistrySeen){
+      chemistrySeen=true;startDialogue('ren_chemistry');
+      return true;
+    }
+    const renQueue=[['ren_library',0],['ren_rooftop_lunch',1],['ren_rain',2],
+                    ['ren_festival',4],['ren_notices',5]];
+    for(const [id,minMission] of renQueue){
+      if(seenDialogues.has(id))continue;
+      if(missionIndex>=minMission||(id==='ren_notices'&&brutality>=60)){
+        startDialogue(id);return true;
+      }
+      break; // next scene locked: plain chat below
     }
     if(hearts.length===0){
       msg='Not yet. Finish the missions before the confession under the sakura.';
       return true;
     }
-    obs=Math.min(100,obs+8);renRel=clampRel(renRel+4);
+    obs=Math.min(100,obs+8);renRel=clampRel(renRel+renGain(4));changeBrutality(-2);
     msg='Ren smiles and chats for a moment. Relationship up a little. 💗';
     sfx.heart();
     return true;
   }
-  for(const r of rivals)if(!r.scared&&!r.eliminated&&dist(player,r)<=1){
-    r.scared=true;san=Math.max(0,san-14);obs=Math.min(100,obs+7);
+  if(dist(player,teacher)<=1){
+    if(!seenDialogues.has('teacher_office')){startDialogue('teacher_office');return true;}
+    const inTrouble=sus>=35||brutality>=60;
+    if(inTrouble&&!seenDialogues.has('teacher_warning')){startDialogue('teacher_warning');return true;}
+    if(!inTrouble&&!seenDialogues.has('teacher_praise')){startDialogue('teacher_praise');return true;}
+    if(!seenDialogues.has('teacher_warning')&&brutality>=40){startDialogue('teacher_warning');return true;}
+    msg="Teacher Kaede nods curtly. 'Back to class, Yuna.'";
+    return true;
+  }
+  for(let i=0;i<rivals.length;i++){const r=rivals[i];
+    if(!r.scared&&!r.eliminated&&dist(player,r)<=1){
+    const rivalScenes=['rival_corridor','rival_help','rival_rumor'];
+    if(i<3&&!seenDialogues.has(rivalScenes[i])){startDialogue(rivalScenes[i],i);return true;}
+    r.scared=true;san=Math.max(0,san-(14-(brutality>=80?6:brutality>=60?3:0)));
+    obs=Math.min(100,obs+7);changeBrutality(15);
     r.rel=clampRel(r.rel-40);
     rivals.forEach(o=>{if(o!==r&&!o.eliminated&&!o.scared)o.rel=clampRel(o.rel-10);});
-    if(teacherWitnesses()){
-      sus=Math.min(100,sus+20);teacher.rel=clampRel(teacher.rel-10);
-      msg=r.name+' saw the red eyes and fled - and Teacher Kaede noticed! 😱';
-    }else msg=r.name+' saw Yuna\'s red eyes and fled the courtyard! 😈';
+    const witnessed=teacherWitnesses();
+    if(witnessed){sus=Math.min(100,sus+20);teacher.rel=clampRel(teacher.rel-10);}
     sfx.scare();updateMissions();
+    startDialogue('scared_rival',i);
+    if(witnessed)msg+=' (Teacher Kaede noticed the scare! 😱)';
     return true;
+    }
   }
   if(tile(player.x,player.y)==='L'){
     hidden=!hidden;
@@ -346,6 +583,10 @@ function interact(){
 }
 function step(k){
   if(over||paused)return;
+  if(activeDialogue){ // RPG dialogue: 1-4 answer, the world waits
+    if(k>='1'&&k<='4'){tick++;chooseDialogue(+k-1);if(!over)updateMissions();}
+    updateHud();return;
+  }
   if(!'wasdeqx123456'.includes(k))return; // invalid input does not consume a turn
   tick++;
   let important=false;
@@ -387,7 +628,7 @@ function step(k){
     picked.owned=true;important=true;sfx.heart();
     msg='Picked up: '+picked.emoji+' '+picked.name+' ('+(picked.consumable?'consumable':'permanent')+'). Tap it in the backpack to use.';
   }
-  if(tick%2===0){moveNpc(teacher);rivals.forEach(moveNpc);}
+  if(tick%2===0){moveNpc(teacher);rivals.forEach(r=>moveNpc(r,true));}
   if(tick%3===0){ // Ren strolls out and back, no teleporting
     let nx=ren.x,ny=ren.y;
     if(renDir>0){if(ren.x<24)nx++;else if(ren.y<8)ny++;else renDir=-1;}
@@ -403,8 +644,9 @@ function step(k){
   if(seen){
     sus=Math.min(100,sus+24);teacher.rel=clampRel(teacher.rel-3);
     if(!important)msg='Teacher Kaede spotted suspicious horns! Run or hide in a locker (L)! 😱';
-  }else sus=Math.max(0,sus-(hidden&&hasItem('locker_key')?8:4));
+  }else sus=Math.max(0,sus-(hidden&&hasItem('locker_key')?8:brutality<20?6:brutality>=80?2:4));
   if(hidden&&hasItem('locker_key'))san=Math.min(100,san+2);
+  if(brutality>=80&&tick%5===0)san=Math.max(0,san-2); // psychopath drain
   if(!hidden)for(const r of rivals)
     if(!r.scared&&!r.eliminated&&dist(player,r)<=1){san=Math.max(0,san-3);obs=Math.min(100,obs+2);}
   if(san<=0){
@@ -415,12 +657,31 @@ function step(k){
   if(sus>=100)endGame(false,'CAUGHT! Teacher Kaede confiscated Yuna\'s horns.');
   else if(obs>=100&&hearts.length>0)endGame(false,'The obsession overflowed and Yuna lost control!');
   if(!over)updateMissions();
+  if(!over)checkEvents(important);
   updateHud();
 }
 function updateHud(){
   document.getElementById('obs').style.width=obs+'%';
   document.getElementById('sus').style.width=sus+'%';
   document.getElementById('san').style.width=san+'%';
+  document.getElementById('brut').style.width=brutality+'%';
+  document.getElementById('band').textContent='('+brutalityBand()+')';
+  document.getElementById('inner').textContent='💭 '+innerVoice();
+  document.body.classList.toggle('dark',brutality>=60);
+  document.getElementById('vignette').style.opacity=
+    brutality>=80?'.95':brutality>=60?'.55':brutality>=40?'.22':'0';
+  const dlg=document.getElementById('dialogue');
+  if(activeDialogue){
+    const d=DIALOGUES[activeDialogue];
+    const speaker=(d.speaker==='Rival'&&dialogueRival>=0)?rivals[dialogueRival].name:d.speaker;
+    dlg.innerHTML='<span class="speaker">'+speaker+':</span> "'+dialogueLine(activeDialogue)+'"'+
+      '<div class="choices">'+d.choices.map((c,n)=>
+        '<button data-choice="'+n+'">'+(n+1)+'. '+c.text+'</button>').join('')+'</div>';
+    dlg.classList.add('show');
+    dlg.querySelectorAll('[data-choice]').forEach(b=>{
+      b.addEventListener('pointerdown',e=>{e.preventDefault();step(String(+b.dataset.choice+1));});
+    });
+  }else{dlg.classList.remove('show');dlg.innerHTML='';}
   document.getElementById('msg').textContent=msg;
   const m=MISSIONS[missionIndex];
   document.getElementById('mission').innerHTML=
@@ -637,7 +898,14 @@ function showHelp(){
     'with the potion, or get them expelled with the anonymous letter. '+
     'If Teacher Kaede witnesses it, suspicion spikes.<br>'+
     '<b>Relationships</b> (-100..100) change with your actions; '+
-    'the confession needs Ren at 50+, and 90+ unlocks the special ending.<br><br>'+
+    'the confession needs Ren at 50+, and 90+ unlocks the special ending.<br>'+
+    '<b>Brutality</b> (Sweet/Jealous/Obsessive/Paranoid/Psychopath) rises when you '+
+    'scare, banish or threaten, and falls with kind acts. High brutality: rivals flee '+
+    'from your fear aura, paranoia triggers (did someone touch his wallet?!), the game '+
+    'turns dark and elimination gets easier - but Ren gains less. Low brutality: other '+
+    'girls flirt with Ren more often, but Yuna stays calm with social bonuses.<br>'+
+    '<b>Dialogues:</b> talk to people and pick 1 of 2-4 answers; every answer moves '+
+    'relationships, brutality and sanity - including the final confession.<br><br>'+
     '<b>Graphics API on this device</b><br>'+gpuInfo()+'<br><br>'+
     'On Android, browser/WebView WebGL runs on <b>ANGLE</b>, which translates '+
     'OpenGL ES/WebGL to <b>Vulkan</b> on most modern devices. '+

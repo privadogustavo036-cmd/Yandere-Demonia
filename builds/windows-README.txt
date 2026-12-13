@@ -16,6 +16,7 @@ CONTROLS
 - X: banish a rival standing next to Yuna
 - 1-6: use a backpack item (Locker Key, Sleep Potion, Anonymous
   Letter, Gift for Ren, Camera, Demon Amulet)
+- 1-4: answer dialogue choices when talking to people
 - P or F2: save a screenshot to art/ next to the .exe
 - H: help | Space: pause | R: restart | Esc: quit
 - YandereDemonia.exe --help: command-line options
@@ -25,6 +26,17 @@ Complete the 8 missions shown in the panel: collect hearts, watch Ren
 unseen, deal with a rival (scare, banish, sleep potion, or anonymous
 letter), hide in a locker, give Ren a gift, raise his relationship to
 50+, and confess under the sakura - before the obsession takes over!
+
+BRUTALITY & DIALOGUES (RPG)
+Scaring, banishing and threatening raise Yuna's brutality
+(Sweet/Jealous/Obsessive/Paranoid/Psychopath); kind acts lower it.
+High brutality: rivals flee from her fear aura, paranoia triggers
+(did someone touch his wallet?!), the tone turns dark and
+elimination gets easier - but Ren gains less. Low brutality: other
+girls flirt with Ren more often, but Yuna stays calm with social
+bonuses. Talk to people and pick 1 of 2-4 answers; every answer
+moves relationships, brutality and sanity, and the confession
+ending depends on how dark Yuna became.
 
 If Windows SmartScreen complains ("unknown publisher"), click
 "More info" > "Run anyway". The game has no paid digital signature,

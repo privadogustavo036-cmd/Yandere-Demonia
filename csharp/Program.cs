@@ -61,6 +61,16 @@ internal static class Program
         Console.WriteLine($"Obsession {Bar(s.GetProperty("obsession").GetInt32(), "95")}");
         Console.WriteLine($"Suspicion {Bar(s.GetProperty("suspicion").GetInt32(), "93")}");
         Console.WriteLine($"Sanity    {Bar(s.GetProperty("sanity").GetInt32(), "96")}");
+        if (s.TryGetProperty("brutality", out var brut))
+        {
+            int value = brut.GetProperty("value").GetInt32();
+            string band = brut.GetProperty("band").GetString() ?? "";
+            string color = value >= 80 ? "91" : value >= 60 ? "31" : value >= 40 ? "35" : "95";
+            Console.WriteLine($"Brutality {Bar(value, color)} [{band}]" +
+                (value >= 60 ? "  (fear aura + paranoia)" : value < 20 ? "  (flirt risk: high)" : ""));
+        }
+        if (s.TryGetProperty("inner_voice", out var inner))
+            Console.WriteLine($"\u001b[90mYuna thinks: {inner.GetString()}\u001b[0m");
         if (s.TryGetProperty("inventory", out var inventory))
         {
             var slots = new List<string>();
@@ -89,6 +99,15 @@ internal static class Program
             Console.WriteLine("Relationships: " + string.Join("  ", parts));
         }
         Console.WriteLine($"\n{s.GetProperty("message").GetString()}");
+        if (s.TryGetProperty("dialogue", out var dialogue) &&
+            dialogue.GetProperty("active").GetBoolean())
+        {
+            Console.WriteLine($"\u001b[95m{dialogue.GetProperty("speaker").GetString()}: " +
+                $"\"{dialogue.GetProperty("line").GetString()}\"\u001b[0m");
+            foreach (var choice in dialogue.GetProperty("choices").EnumerateArray())
+                Console.WriteLine($"  [{choice.GetProperty("index")}] {choice.GetProperty("text").GetString()}");
+            Console.WriteLine("Press 1-4 to answer.");
+        }
         Console.WriteLine("\nWASD move | E interact/hide | Q dash | X banish rival | 1-6 use item | P/F2 screenshot | H help | Space pause | R restart | Esc quit");
         Console.WriteLine("Y=Yuna R=Ren r=rivals T=teacher H=heart L=locker S=sakura K=key P=potion A=letter G=gift C=camera M=amulet");
     }
@@ -109,6 +128,17 @@ internal static class Program
         Console.WriteLine("witnesses it, suspicion spikes.");
         Console.WriteLine("Relationships (-100..100) react to your actions; the");
         Console.WriteLine("confession needs Ren at 50+, 90+ is the special ending.");
+        Console.WriteLine("Brutality (Sweet/Jealous/Obsessive/Paranoid/Psychopath)");
+        Console.WriteLine("rises when you scare, banish or threaten, and falls with");
+        Console.WriteLine("kind acts. High brutality: rivals flee from your fear");
+        Console.WriteLine("aura, paranoia triggers (did someone touch his wallet?!),");
+        Console.WriteLine("the tone turns dark and elimination gets easier, but Ren");
+        Console.WriteLine("gains less. Low brutality: other girls flirt with Ren");
+        Console.WriteLine("more often, but Yuna stays calm with social bonuses.");
+        Console.WriteLine("Dialogues: 19 scripted scenes with Ren, the rivals,");
+        Console.WriteLine("Teacher Kaede and Yuna herself. Talk with E (hide in");
+        Console.WriteLine("a locker for her inner-voice scenes) and answer 1-4;");
+        Console.WriteLine("every answer moves relationships, brutality and sanity.");
         Console.WriteLine("Q = dash in the last direction. P/F2 saves a screenshot");
         Console.WriteLine("in art/ next to the executable.");
         Console.WriteLine("R restarts, Space pauses, Esc quits. Press any key...");
@@ -168,11 +198,15 @@ internal static class Program
                 string status = doc.RootElement.GetProperty("status").GetString() ?? "playing";
                 if (status != "playing")
                 {
-                    bool special = doc.RootElement.TryGetProperty("ending", out var ending)
-                        && ending.GetString() == "special_confession";
+                    string endingName = doc.RootElement.TryGetProperty("ending", out var ending)
+                        ? ending.GetString() ?? "" : "";
                     Console.WriteLine(status == "won"
-                        ? (special
+                        ? (endingName == "dark_confession"
+                            ? "\nDARK ENDING: Ren is hers - and the whole academy is afraid. R = play again, Esc = quit."
+                            : endingName == "special_confession"
                             ? "\nSPECIAL ENDING: Ren knew everything - and loves her anyway. R = play again, Esc = quit."
+                            : endingName == "sweet_confession"
+                            ? "\nSWEET ENDING: love, won gently, under the sakura. R = play again, Esc = quit."
                             : "\nGOOD ENDING: Ren accepted the demon girl. R = play again, Esc = quit.")
                         : "\nGAME OVER. R = try again, Esc = quit.");
                     var endKey = Console.ReadKey(true).Key;

@@ -82,6 +82,78 @@ completes "Marked Territory".
 - **Teacher Kaede** starts at 0: spotting Yuna -3/turn, witnessing a scare
   -10, witnessing an elimination -25, locker mission +5.
 
+## Brutality, dialogues, dark tone (v0.5.0 RPG)
+
+Identical in the C++ core, the APK, and the Windows client (state exposed in
+JSON under `brutality`, `dialogue`, `inner_voice`).
+
+### Brutality (0-100)
+Bands: **Sweet** (<20), **Jealous** (<40), **Obsessive** (<60),
+**Paranoid** (<80), **Psychopath** (80+). Starts at 20.
+
+- Rises: banishment +22, scare +15, sleep potion +14, anonymous letter +8,
+  threatening/psychopath dialogue answers +14..18, evidence photo +4.
+- Falls: sweet/calm dialogue answers -3..10, kind conversation with Ren -2,
+  apologizing to a scared rival -10.
+- **High (60+)**: fear aura (rivals flee from Yuna instead of patrolling),
+  flirting events stop, paranoia events fire ("Teacher Kaede touched Ren's
+  wallet?!"), elimination costs less sanity (she enjoys it), the UI turns
+  dark with a red vignette in the APK, inner-voice lines turn somber,
+  Ren relationship gains shrink, suspicion decays slower, and at 80+
+  sanity slowly drains.
+- **Low (<20)**: other girls flirt with Ren more often (flirt events that
+  threaten the relationship), but Yuna is calm: social bonus on Ren gains,
+  faster suspicion decay, no paranoia.
+
+### Dialogue choices (RPG)
+Nineteen scripted scenes, 4 answers each (sweet/shy/jealous/psychopath/
+calm/honest), every answer moving relationships, brutality, sanity,
+obsession, and suspicion. One-shot scenes are tracked so they never repeat
+or soft-lock the game; dialogue pauses the world while open.
+
+Ren (talk with E; queue unlocks with story progress):
+1. `ren_chemistry` - first talk: "Yuna, are you okay? Can you tell me
+   where the chemistry class is?"
+2. `ren_library` - his hiding spot among the shelves.
+3. `ren_rooftop_lunch` - sharing melon bread on the rooftop.
+4. `ren_rain` - one umbrella, two people.
+5. `ren_festival` - fireworks at the academy festival.
+6. `ren_notices` - he notices people acting strange around Yuna; the line
+   turns darker at brutality 60+ (red eyes).
+7. `ren_gift` - handing over the gift (completes the gift mission).
+
+Rivals (first talk with each rival is her scene; scaring comes after):
+8. `rival_corridor` - Mika bumps into Yuna in the hallway.
+9. `rival_help` - Rina drops her notes and asks for help.
+10. `rival_rumor` - Sora spreads a rumor about horns by the fountain.
+11. `rival_flirt` - a rival flirts with Ren (event; more frequent when
+    brutality is low). Threatening her scares her off.
+12. `scared_rival` - right after scaring a rival: spare, apologize,
+    threaten, or laugh.
+
+Teacher Kaede (talk with E):
+13. `teacher_office` - called in for being distracted.
+14. `teacher_praise` - praise for an excellent essay (calm conduct).
+15. `teacher_warning` - a warning: students are frightened (high
+    suspicion/brutality).
+16. `teacher_wallet` - paranoia scene when brutality is 60+ and Teacher
+    Kaede is near Ren.
+
+Yuna alone (hide in a locker):
+17. `yuna_mirror` - inner voice in the locker-door reflection.
+18. `yuna_dream` - a dream of Ren under black sakura (later story).
+
+Ending:
+19. `confession` - final confession with choices; the ending depends on
+    relationship and brutality: `sweet_confession` (brutality <20),
+    `confession`, `special_confession` (Ren 90+), `dark_confession`
+    (brutality 80+).
+
+Core JSON: `dialogue {active, id, speaker, line, choices[{index, text,
+tone}]}`; keys 1-4 answer while a dialogue is open (the world waits).
+APK shows a dialogue box with buttons; the Windows client shows a
+numbered menu.
+
 ## Graphics road
 1. Current prototype: C++ simulation + anime 2D renderer + C# client.
 2. Alpha: stylized anime 3D sprites/models (cel shading), dynamic lighting.
@@ -89,3 +161,34 @@ completes "Marked Territory".
    post-processing.
 4. Truly "realistic" needs 3D assets, motion capture, and a GPU — a
    long-term goal, not a prototype promise.
+
+## Native Vulkan (Windows + Android)
+
+Alongside the playable builds, the raymarched Sakura Academy scene now
+ships as a **native Vulkan** app on both platforms — no WebView, no
+ANGLE, no OpenGL translation layer:
+
+- **Windows** (`dist/ObsessiveHeart-Vulkan-Windows.zip`): Win32 window +
+  `VK_KHR_win32_surface` swapchain, embedded SPIR-V, animated over time,
+  resize-safe. Cross-compiled with zig (`x86_64-windows-gnu`), linking
+  `vulkan-1.dll` through a generated import library.
+- **Android** (`dist/ObsessiveHeart-Vulkan.apk`, package
+  `com.obsessiveheart.vulkan`): pure `NativeActivity`, arm64-v8a native
+  library compiled with the official NDK clang, linking the system
+  `libvulkan.so` directly. No Java/Kotlin code at all.
+- **Shared renderer** (`native/vulkan/vulkan_app.cpp`): fullscreen
+  triangle + fragment-shader ray marching with push constants
+  (time/aspect). Windows uses the full `shaders/scene.frag`; Android
+  uses `shaders/scene-mobile.frag`, the same scene with reduced march
+  steps (primary 140→80, soft shadow 48→24, reflection 64→32) for
+  mobile GPUs.
+- **Honest version requirements**: the app requests Vulkan 1.0 — the
+  version guaranteed on Android API 26+ (the APK's minSdk) and on any
+  Windows driver with Vulkan support — then queries the physical
+  device's real API version and adapts. Vulkan 1.1+ is common, but
+  **Vulkan 1.4 is not guaranteed** on every device and is never assumed.
+  The Windows window title and the Android log show the version the
+  driver actually reports.
+- Rebuild with `builds/build-vulkan-windows.sh` and
+  `builds/build-vulkan-android.sh` (shared shader step:
+  `builds/build-vulkan-common.sh`).

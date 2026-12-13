@@ -1,6 +1,6 @@
 # Coração Obsessivo: Academia Sakura
 
-Protótipo jogável em **C++20 + C#/.NET 10**, criado para o Gustavo.
+Jogo em C++20 .net/dotnet 10!
 
 Você controla **Yuna**, uma demônia anime adulta (21) infiltrada numa academia universitária. Ela é obcecada por **Ren** (22), mas precisa coletar 5 fragmentos de coração, evitar a Professora Kaede, espantar rivais com terror demoníaco (sem violência gráfica) e se confessar sob a sakura antes que a obsessão saia do controle.
 

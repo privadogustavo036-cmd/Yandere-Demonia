@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Yandere Demônia — Academia Sakura</title>
+<title>Obsessive Heart: Sakura Academy</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
   body{margin:0;background:radial-gradient(120% 100% at 50% 0%,#3b1658,#12071f 70%);
@@ -32,40 +32,46 @@
   #act{background:linear-gradient(180deg,#d81b6a,#8f0f47);font-size:15px;font-weight:800}
   #tools{display:flex;gap:6px;justify-content:center;margin-top:7px}
   #tools button{font-size:13px;padding:8px 12px;border-radius:99px}
+  #bag button{font-size:12px;padding:6px 9px;border-radius:99px;opacity:.45}
+  #bag button.owned{opacity:1;background:linear-gradient(180deg,#d81b6a,#8f0f47)}
+  #bag button.used{opacity:.25;text-decoration:line-through}
   .big{background:linear-gradient(180deg,#ff4d94,#c2185b)!important;font-weight:800;
        font-size:16px!important;padding:12px 22px;border-radius:99px}
 </style>
 </head>
 <body>
 <div id="wrap">
-  <h1>Yandere Demônia <small>v0.4.0</small></h1>
-  <div id="sub">Academia Sakura — cumpra as missões dos Dias 1 a 3.<br>
-  Yuna (21) e Ren (22): corações, observação, presente e confissão sob a sakura.</div>
+  <h1>Obsessive Heart <small>v0.5.0</small></h1>
+  <div id="sub">Sakura Academy — complete the Day 1-3 missions.<br>
+  Yuna (21) and Ren (22): hearts, stalking, gifts, rivals and a confession under the sakura.</div>
   <div id="mission" style="background:#fff3f8;color:#5b2140;border:1px solid #f3b8d2;
        border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:13.5px;text-align:center"></div>
+  <div id="bag" style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin:0 0 8px"></div>
+  <div id="rels" style="text-align:center;font-size:12.5px;margin:0 0 8px;opacity:.95"></div>
   <div id="stage">
     <canvas id="cv" width="840" height="480"></canvas>
     <div id="overlay"><div class="card">
       <h2 id="ovTitle"></h2><p id="ovText"></p>
-      <button class="big" id="ovBtn">Continuar</button>
+      <button class="big" id="ovBtn">Continue</button>
     </div></div>
   </div>
   <div id="hud">
-    <div class="bar">💗 Obsessão<div class="track"><div class="fill" id="obs" style="background:#ff2e7e"></div></div></div>
-    <div class="bar">👀 Suspeita<div class="track"><div class="fill" id="sus" style="background:#ffc233"></div></div></div>
-    <div class="bar">🧠 Sanidade<div class="track"><div class="fill" id="san" style="background:#57d7ff"></div></div></div>
+    <div class="bar">💗 Obsession<div class="track"><div class="fill" id="obs" style="background:#ff2e7e"></div></div></div>
+    <div class="bar">👀 Suspicion<div class="track"><div class="fill" id="sus" style="background:#ffc233"></div></div></div>
+    <div class="bar">🧠 Sanity<div class="track"><div class="fill" id="san" style="background:#57d7ff"></div></div></div>
   </div>
   <div id="msg"></div>
   <div id="pad">
-    <span></span><button data-k="w" aria-label="cima">⬆️</button><span></span>
-    <button data-k="a" aria-label="esquerda">⬅️</button><button id="act">💌</button><button data-k="d" aria-label="direita">➡️</button>
-    <span></span><button data-k="s" aria-label="baixo">⬇️</button><button id="dash">🦇</button>
+    <span></span><button data-k="w" aria-label="up">⬆️</button><span></span>
+    <button data-k="a" aria-label="left">⬅️</button><button id="act">💌</button><button data-k="d" aria-label="right">➡️</button>
+    <span></span><button data-k="s" aria-label="down">⬇️</button><button id="dash">🦇</button>
   </div>
   <div id="tools">
-    <button id="pauseBtn">⏸️ Pausa</button>
-    <button id="helpBtn">❓ Ajuda</button>
-    <button id="soundBtn">🔊 Som</button>
-    <button id="restartBtn">↻ Reiniciar</button>
+    <button id="banishBtn">🌀 Banish</button>
+    <button id="pauseBtn">⏸️ Pause</button>
+    <button id="helpBtn">❓ Help</button>
+    <button id="soundBtn">🔊 Sound</button>
+    <button id="restartBtn">↻ Restart</button>
   </div>
 </div>
 <script>
@@ -90,21 +96,31 @@ const MAP=[
 const W=28,H=16,T=30,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 let player,ren,teacher,rivals,hearts,obs,sus,san,tick,over,paused,msg,hidden,lastDir,dashCd,renDir,won;
 let missionIndex,missionsCompleted,observeTurns,hideTurns,giftGiven,seenByTeacher;
+let items,renRel,ending;
+const ITEM_DEFS=[
+ {id:'locker_key',name:'Locker Key',icon:'K',emoji:'🔑',x:5,y:2,consumable:false},
+ {id:'sleep_potion',name:'Sleep Potion',icon:'P',emoji:'🧪',x:25,y:13,consumable:true},
+ {id:'anonymous_letter',name:'Anonymous Letter',icon:'A',emoji:'✉️',x:2,y:8,consumable:true},
+ {id:'gift',name:'Gift for Ren',icon:'G',emoji:'🎁',x:21,y:1,consumable:true},
+ {id:'camera',name:'Camera',icon:'C',emoji:'📷',x:13,y:13,consumable:false},
+ {id:'demon_amulet',name:'Demon Amulet',icon:'M',emoji:'🔮',x:5,y:14,consumable:false}];
+const hasItem=id=>items.some(i=>i.id===id&&i.owned&&!i.used);
+const clampRel=v=>Math.max(-100,Math.min(100,v));
 const MISSIONS=[
- {id:'dia1_coracoes',day:1,title:'Primeiros fragmentos',objective:'Colete 2 fragmentos de coração',target:2,san:8,obs:4},
- {id:'dia1_observar',day:1,title:'De olho no Ren',objective:'Observe o Ren de perto (2–3 casas) por 3 turnos sem a professora ver',target:3,san:10,obs:4},
- {id:'dia2_rival',day:2,title:'Território marcado',objective:'Espante 1 rival chegando perto e usando 💌',target:1,san:8,obs:6},
- {id:'dia2_armario',day:2,title:'Sombra no armário',objective:'Esconda-se num armário (L + 💌) por 3 turnos',target:3,san:12,obs:4},
- {id:'dia2_coracoes',day:2,title:'Quase lá',objective:'Colete 4 fragmentos de coração no total',target:4,san:8,obs:4},
- {id:'dia3_presente',day:3,title:'Um presente discreto',objective:'Entregue um presente ao Ren (💌 perto dele, com 4+ corações)',target:1,san:14,obs:8},
- {id:'dia3_coracao_final',day:3,title:'O último fragmento',objective:'Colete o 5º fragmento de coração',target:5,san:10,obs:4},
- {id:'dia3_confessar',day:3,title:'Sob a sakura',objective:'Confesse-se ao Ren com 💌',target:1,san:0,obs:0}];
+ {id:'day1_hearts',day:1,title:'First Fragments',objective:'Collect 2 heart fragments',target:2,san:8,obs:4},
+ {id:'day1_observe',day:1,title:'Eyes on Ren',objective:'Watch Ren from 2-3 tiles away for 3 turns without the teacher seeing you',target:3,san:10,obs:4},
+ {id:'day2_rival',day:2,title:'Marked Territory',objective:'Scare off or eliminate 1 rival (💌, 🌀 Banish, or an item)',target:1,san:8,obs:6},
+ {id:'day2_locker',day:2,title:'Shadow in the Locker',objective:'Hide in a locker (L + 💌) for 3 turns',target:3,san:12,obs:4},
+ {id:'day2_hearts',day:2,title:'Almost There',objective:'Collect 4 heart fragments in total',target:4,san:8,obs:4},
+ {id:'day3_gift',day:3,title:'A Quiet Gift',objective:'Pick up the Gift (🎁) and give it to Ren with 💌',target:1,san:14,obs:8},
+ {id:'day3_final_heart',day:3,title:'The Last Fragment',objective:'Collect the 5th heart fragment',target:5,san:10,obs:4},
+ {id:'day3_confess',day:3,title:'Under the Sakura',objective:'Confess to Ren with 💌 (relationship 50+)',target:1,san:0,obs:0}];
 const collected=()=>5-hearts.length;
 function missionProgress(){
   switch(missionIndex){
     case 0:return Math.min(collected(),2);
     case 1:return Math.min(observeTurns,3);
-    case 2:return Math.min(rivals.filter(r=>r.scared).length,1);
+    case 2:return Math.min(rivals.filter(r=>r.scared||r.eliminated).length,1);
     case 3:return Math.min(hideTurns,3);
     case 4:return Math.min(collected(),4);
     case 5:return giftGiven?1:0;
@@ -124,7 +140,9 @@ function updateMissions(){
     const done=MISSIONS[missionIndex];
     san=Math.min(100,san+done.san);obs=Math.max(0,obs-done.obs);
     missionsCompleted++;missionIndex++;
-    msg+=' Missão cumprida: '+done.title+'! Nova missão (Dia '+
+    if(done.id==='day1_observe')renRel=clampRel(renRel+15);
+    if(done.id==='day2_locker')teacher.rel=clampRel(teacher.rel+5);
+    msg+=' Mission complete: '+done.title+'! New mission (Day '+
       MISSIONS[missionIndex].day+'): '+MISSIONS[missionIndex].objective+'.';
     sfx.heart();
   }
@@ -135,17 +153,19 @@ const petals=Array.from({length:42},()=>({x:Math.random()*840,y:Math.random()*48
 
 function reset(){
   player={x:2,y:13}; ren={x:23,y:3}; renDir=1;
-  teacher={x:14,y:4,wp:0,route:[[14,4],[24,4],[24,13],[4,13],[4,4]]};
+  teacher={x:14,y:4,wp:0,rel:0,route:[[14,4],[24,4],[24,13],[4,13],[4,4]]};
   rivals=[
-    {x:20,y:3,wp:0,scared:false,hair:'#7a4a21',dress:'#4d7fd6',route:[[20,3],[24,3],[24,8],[20,8]]},
-    {x:7,y:8,wp:0,scared:false,hair:'#d98bb8',dress:'#7d5fd0',route:[[7,8],[12,8],[12,13],[7,13]]},
-    {x:15,y:13,wp:0,scared:false,hair:'#3d2b5c',dress:'#3fa7a0',route:[[15,13],[21,13],[21,9],[15,9]]}];
+    {x:20,y:3,wp:0,scared:false,eliminated:false,method:'',rel:-10,name:'Mika',hair:'#7a4a21',dress:'#4d7fd6',route:[[20,3],[24,3],[24,8],[20,8]]},
+    {x:7,y:8,wp:0,scared:false,eliminated:false,method:'',rel:0,name:'Rina',hair:'#d98bb8',dress:'#7d5fd0',route:[[7,8],[12,8],[12,13],[7,13]]},
+    {x:15,y:13,wp:0,scared:false,eliminated:false,method:'',rel:5,name:'Sora',hair:'#3d2b5c',dress:'#3fa7a0',route:[[15,13],[21,13],[21,9],[15,9]]}];
   hearts=[{x:11,y:2},{x:25,y:6},{x:9,y:8},{x:3,y:11},{x:17,y:14}];
   obs=35;sus=0;san=100;tick=0;over=false;won=false;paused=false;
   hidden=false;lastDir='d';dashCd=0;
   missionIndex=0;missionsCompleted=0;observeTurns=0;hideTurns=0;
   giftGiven=false;seenByTeacher=false;
-  msg='Dia 1 na Academia Sakura. Missão: colete 2 fragmentos de coração.';
+  items=ITEM_DEFS.map(d=>({...d,owned:false,used:false}));
+  renRel=10;ending='';
+  msg='Day 1 at Sakura Academy. Mission: collect 2 heart fragments.';
   hideOverlay(); updateHud();
 }
 const tile=(x,y)=>(MAP[y]&&MAP[y][x])||'#';
@@ -155,7 +175,7 @@ function occupied(x,y,except){
   if(player.x===x&&player.y===y)return true;
   if(ren.x===x&&ren.y===y)return true;
   if(except!==teacher&&teacher.x===x&&teacher.y===y)return true;
-  return rivals.some(r=>!r.scared&&except!==r&&r.x===x&&r.y===y);
+  return rivals.some(r=>!r.scared&&!r.eliminated&&except!==r&&r.x===x&&r.y===y);
 }
 function beep(freq,dur=.09,type='sine',vol=.05){
   if(!soundOn)return;
@@ -167,7 +187,7 @@ function beep(freq,dur=.09,type='sine',vol=.05){
     g.gain.setValueAtTime(vol,audio.currentTime);
     g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+dur);
     o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+dur);
-  }catch(e){/* som é opcional */}
+  }catch(e){/* sound is optional */}
 }
 const sfx={
   move:()=>beep(320,.05,'triangle',.02),
@@ -178,10 +198,10 @@ const sfx={
   win:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.22),i*130))
 };
 function moveNpc(n){
-  if(n.scared)return;
+  if(n.scared||n.eliminated)return;
   let [tx,ty]=n.route[n.wp];
   if(n.x===tx&&n.y===ty){n.wp=(n.wp+1)%n.route.length;[tx,ty]=n.route[n.wp];}
-  // BFS: contorna paredes/carteiras (antes a professora travava em (24,10)).
+  // BFS: walks around walls/desks (the teacher used to freeze at (24,10)).
   const key=(x,y)=>x+','+y,prev=new Map(),q=[[n.x,n.y]];
   prev.set(key(n.x,n.y),null);
   while(q.length){
@@ -201,54 +221,139 @@ function moveNpc(n){
     cur=prev.get(key(cur[0],cur[1]));
   if(!occupied(cur[0],cur[1],n)){n.x=cur[0];n.y=cur[1];}
 }
+function teacherWitnesses(){
+  if(dist(player,teacher)>4)return false;
+  return walk((player.x+teacher.x)>>1,(player.y+teacher.y)>>1);
+}
+function eliminateRival(r,method){
+  // Fictional, non-graphic elimination: banishment, sleep, or social expulsion.
+  const witnessed=teacherWitnesses();
+  r.eliminated=true;r.method=method;r.rel=clampRel(r.rel-100);
+  rivals.forEach(o=>{if(o!==r&&!o.eliminated&&!o.scared)o.rel=clampRel(o.rel-20);});
+  if(method==='banishment'){
+    san=Math.max(0,san-(hasItem('demon_amulet')?12:25));
+    obs=Math.min(100,obs+12);sus=Math.min(100,sus+(witnessed?45:10));
+    msg=r.name+' was banished to the demon realm in a swirl of black petals. Gone. 🌀';
+  }else if(method==='sleep_potion'){
+    san=Math.max(0,san-5);obs=Math.min(100,obs+6);
+    sus=Math.min(100,sus+(witnessed?30:5));
+    msg=r.name+' sipped the sleep potion and will nap through the rest of the day. 🧪';
+  }else{
+    obs=Math.min(100,obs+3);sus=Math.min(100,sus+(witnessed?10:2));
+    msg='The anonymous letter worked: '+r.name+' was expelled after the scandal. ✉️';
+  }
+  if(witnessed){teacher.rel=clampRel(teacher.rel-25);msg+=' Teacher Kaede saw something!';}
+  sfx.scare();updateMissions();
+}
+function banishRival(){
+  for(const r of rivals)if(!r.scared&&!r.eliminated&&dist(player,r)<=1){
+    eliminateRival(r,'banishment');return;
+  }
+  msg='No rival close enough to banish. Stand next to one and tap 🌀.';
+}
+function useItem(slot){
+  const item=items[slot];if(!item)return;
+  if(!item.owned){msg='You do not have the '+item.name+' yet. Find it in the academy.';return;}
+  if(item.used){msg='The '+item.name+' is already used up.';return;}
+  if(item.id==='locker_key'){
+    let near=tile(player.x,player.y)==='L';
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])
+      if(tile(player.x+dx,player.y+dy)==='L')near=true;
+    if(near){hidden=!hidden;msg=hidden?'The Locker Key clicks shut. Yuna is perfectly hidden. 🔑':'Yuna slips out of the locker.';}
+    else msg='The Locker Key only works next to a locker (L).';
+    return;
+  }
+  if(item.id==='sleep_potion'||item.id==='anonymous_letter'){
+    const range=item.id==='anonymous_letter'?2:1;
+    for(const r of rivals)if(!r.scared&&!r.eliminated&&dist(player,r)<=range){
+      item.used=true;eliminateRival(r,item.id);return;
+    }
+    msg=item.id==='anonymous_letter'?'No rival within 2 tiles to frame with the letter.'
+                                   :'No rival next to Yuna for the Sleep Potion.';
+    return;
+  }
+  if(item.id==='gift'){msg='Press 💌 next to Ren to hand over the gift. 🎁';return;}
+  if(item.id==='camera'){
+    const d=dist(player,ren);
+    if(d>=2&&d<=4){
+      obs=Math.min(100,obs+5);renRel=clampRel(renRel+2);
+      if(missionIndex===1)observeTurns++;
+      msg='Click! A perfect photo of Ren for the secret album. 📷';sfx.heart();
+    }else{
+      const r=rivals.find(r=>!r.scared&&!r.eliminated&&dist(player,r)<=3);
+      if(r){r.rel=clampRel(r.rel-10);msg='Click! Evidence photo of '+r.name+'. 📷';}
+      else msg='Nothing worth photographing here. Get 2-4 tiles from Ren.';
+    }
+    return;
+  }
+  if(item.id==='demon_amulet')
+    msg='The Demon Amulet hums: banishing costs less sanity, dash recharges faster. 🔮';
+}
 function endGame(win,text){
   over=true;won=win;msg=text;
-  showOverlay(win?'🌸 FINAL BOM 💗':'💔 Fim de jogo',text,'Jogar de novo',reset);
+  showOverlay(win?'🌸 GOOD ENDING 💗':'💔 Game Over',text,'Play again',reset);
   win?sfx.win():sfx.bad(); updateHud();
 }
 function interact(){
   if(dist(player,ren)<=1){
     if(hearts.length===0&&missionIndex>=7){
-      missionsCompleted=8;
-      endGame(true,'Sob a sakura, Yuna confessa… e Ren aceita conhecer a verdadeira demônia! Todas as missões cumpridas!');
+      if(renRel>=50){
+        missionsCompleted=8;
+        ending=renRel>=90?'special_confession':'confession';
+        endGame(true,ending==='special_confession'
+          ?"Under the sakura, Yuna confesses everything - horns, wings, obsession. Ren smiles: 'I knew. I love you anyway.' SPECIAL ENDING! 💗"
+          :'Under the sakura, Yuna confesses… and Ren accepts the real demon girl! All missions complete!');
+      }else{
+        msg='Ren is not close enough yet (relationship '+renRel+'/50). Talk, gift, take photos first.';
+      }
       return true;
     }
-    if(!giftGiven&&collected()>=4){
-      giftGiven=true;san=Math.min(100,san+10);
-      msg='Yuna entrega um presente discreto. Ren agradece, surpreso e feliz.';
+    if(!giftGiven&&hasItem('gift')){
+      giftGiven=true;
+      items.find(i=>i.id==='gift').used=true;
+      san=Math.min(100,san+10);renRel=clampRel(renRel+30);
+      msg='Yuna hands over the gift. Ren beams - relationship up! 🎁';
       sfx.heart();updateMissions();
       return true;
     }
     if(hearts.length===0){
-      msg='Ainda não. Termine as missões antes da confissão sob a sakura.';
+      msg='Not yet. Finish the missions before the confession under the sakura.';
       return true;
     }
-    obs=Math.min(100,obs+8);
-    msg='Ren sorriu. Cumpra as missões e junte os fragmentos antes da confissão.';
+    obs=Math.min(100,obs+8);renRel=clampRel(renRel+4);
+    msg='Ren smiles and chats for a moment. Relationship up a little. 💗';
     sfx.heart();
     return true;
   }
-  for(const r of rivals)if(!r.scared&&dist(player,r)<=1){
+  for(const r of rivals)if(!r.scared&&!r.eliminated&&dist(player,r)<=1){
     r.scared=true;san=Math.max(0,san-14);obs=Math.min(100,obs+7);
-    msg='A rival viu os olhos vermelhos e fugiu! 😈';sfx.scare();
+    r.rel=clampRel(r.rel-40);
+    rivals.forEach(o=>{if(o!==r&&!o.eliminated&&!o.scared)o.rel=clampRel(o.rel-10);});
+    if(teacherWitnesses()){
+      sus=Math.min(100,sus+20);teacher.rel=clampRel(teacher.rel-10);
+      msg=r.name+' saw the red eyes and fled - and Teacher Kaede noticed! 😱';
+    }else msg=r.name+' saw Yuna\'s red eyes and fled the courtyard! 😈';
+    sfx.scare();updateMissions();
     return true;
   }
   if(tile(player.x,player.y)==='L'){
     hidden=!hidden;
-    msg=hidden?'Yuna se escondeu no armário. A professora não a vê. 🚪':'Yuna saiu do armário.';
+    msg=hidden?'Yuna hid in the locker. The teacher cannot see her. 🚪':'Yuna left the locker.';
     return true;
   }
-  msg='Nada aqui… o rabinho demoníaco balança impaciente.';
+  msg='Nothing here… the little demon tail swishes impatiently.';
   return false;
 }
 function step(k){
   if(over||paused)return;
-  if(!'wasdeq'.includes(k))return; // input inválido não consome turno
+  if(!'wasdeqx123456'.includes(k))return; // invalid input does not consume a turn
   tick++;
   let important=false;
   if(k==='e'){important=interact();if(over)return;}
+  else if(k==='x'){banishRival();important=true;}
+  else if(k>='1'&&k<='6'){useItem(+k-1);important=true;}
   else if(k==='q'){
-    if(dashCd>0){msg='Asas cansadas… dash em '+dashCd+' turno(s). 🦇';}
+    if(dashCd>0){msg='Wings tired… dash in '+dashCd+' turn(s). 🦇';}
     else{
       const d={w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}[lastDir];
       const sx=player.x,sy=player.y;
@@ -257,8 +362,8 @@ function step(k){
         if(!walk(nx,ny)||occupied(nx,ny))break;
         player.x=nx;player.y=ny;
       }
-      if(player.x===sx&&player.y===sy)msg='Dash bloqueado! Sem custo. 🧱';
-      else{dashCd=5;san=Math.max(0,san-5);hidden=false;msg='Dash demoníaco! 🦇';sfx.dash();}
+      if(player.x===sx&&player.y===sy)msg='Dash blocked! No cost. 🧱';
+      else{dashCd=hasItem('demon_amulet')?3:5;san=Math.max(0,san-5);hidden=false;msg='Demon dash! 🦇';sfx.dash();}
     }
     important=true;
   }else{
@@ -269,16 +374,21 @@ function step(k){
       player.x=nx;player.y=ny;
       if(tile(nx,ny)!=='L')hidden=false;
       sfx.move();
-    }else if(occupied(nx,ny))msg='Alguém está no caminho! Use 💌 para interagir.';
-    else msg='Parede da academia! Nem demônias atravessam concreto… ainda.';
+    }else if(occupied(nx,ny))msg='Someone is in the way! Use 💌 to interact.';
+    else msg='Academy wall! Not even demon girls walk through concrete… yet.';
   }
   const hi=hearts.findIndex(h=>h.x===player.x&&h.y===player.y);
   if(hi>=0){
     hearts.splice(hi,1);obs=Math.min(100,obs+11);san=Math.min(100,san+8);
-    msg='Fragmento coletado! '+(5-hearts.length)+'/5 💗';important=true;sfx.heart();
+    msg='Heart fragment collected! '+(5-hearts.length)+'/5 💗';important=true;sfx.heart();
+  }
+  const picked=items.find(i=>!i.owned&&i.x===player.x&&i.y===player.y);
+  if(picked){
+    picked.owned=true;important=true;sfx.heart();
+    msg='Picked up: '+picked.emoji+' '+picked.name+' ('+(picked.consumable?'consumable':'permanent')+'). Tap it in the backpack to use.';
   }
   if(tick%2===0){moveNpc(teacher);rivals.forEach(moveNpc);}
-  if(tick%3===0){ // Ren passeia e volta, sem teleporte
+  if(tick%3===0){ // Ren strolls out and back, no teleporting
     let nx=ren.x,ny=ren.y;
     if(renDir>0){if(ren.x<24)nx++;else if(ren.y<8)ny++;else renDir=-1;}
     else{if(ren.y>3)ny--;else if(ren.x>23)nx--;else renDir=1;}
@@ -287,22 +397,23 @@ function step(k){
   let seen=false;
   if(!hidden&&dist(player,teacher)<=2){
     const mx=(player.x+teacher.x)>>1,my=(player.y+teacher.y)>>1;
-    seen=walk(mx,my); // sem visão através de parede
+    seen=walk(mx,my); // no seeing through walls
   }
   seenByTeacher=seen;
   if(seen){
-    sus=Math.min(100,sus+24);
-    if(!important)msg='A Professora Kaede viu chifres suspeitos! Fuja ou esconda-se num armário (L)! 😱';
-  }else sus=Math.max(0,sus-4);
+    sus=Math.min(100,sus+24);teacher.rel=clampRel(teacher.rel-3);
+    if(!important)msg='Teacher Kaede spotted suspicious horns! Run or hide in a locker (L)! 😱';
+  }else sus=Math.max(0,sus-(hidden&&hasItem('locker_key')?8:4));
+  if(hidden&&hasItem('locker_key'))san=Math.min(100,san+2);
   if(!hidden)for(const r of rivals)
-    if(!r.scared&&dist(player,r)<=1){san=Math.max(0,san-3);obs=Math.min(100,obs+2);}
+    if(!r.scared&&!r.eliminated&&dist(player,r)<=1){san=Math.max(0,san-3);obs=Math.min(100,obs+2);}
   if(san<=0){
     san=35;obs=Math.min(100,obs+15);
-    if(!important)msg='A sanidade quebrou por um instante. Yuna respira e volta ao controle.';
+    if(!important)msg='Sanity cracked for a moment. Yuna breathes and takes back control.';
   }
   if(dashCd>0)dashCd--;
-  if(sus>=100)endGame(false,'PEGA! A Professora Kaede confiscou os chifres da Yuna.');
-  else if(obs>=100&&hearts.length>0)endGame(false,'A obsessão transbordou e Yuna perdeu o controle!');
+  if(sus>=100)endGame(false,'CAUGHT! Teacher Kaede confiscated Yuna\'s horns.');
+  else if(obs>=100&&hearts.length>0)endGame(false,'The obsession overflowed and Yuna lost control!');
   if(!over)updateMissions();
   updateHud();
 }
@@ -313,10 +424,20 @@ function updateHud(){
   document.getElementById('msg').textContent=msg;
   const m=MISSIONS[missionIndex];
   document.getElementById('mission').innerHTML=
-    '<b>Dia '+m.day+' · Missão '+(missionsCompleted)+'/8 — '+m.title+'</b><br>'+
+    '<b>Day '+m.day+' · Mission '+(missionsCompleted)+'/8 — '+m.title+'</b><br>'+
     m.objective+' <b>['+missionProgress()+'/'+m.target+']</b>';
+  document.getElementById('bag').innerHTML=items.map((i,n)=>
+    '<button data-item="'+n+'" class="'+(i.used?'used':i.owned?'owned':'')+'">'+
+    i.emoji+' '+i.name+'</button>').join('');
+  document.querySelectorAll('[data-item]').forEach(b=>{
+    b.addEventListener('pointerdown',e=>{e.preventDefault();step(String(+b.dataset.item+1));});
+  });
+  const relTxt=v=>(v>0?'+':'')+v;
+  document.getElementById('rels').innerHTML=
+    '💗 Ren <b>'+relTxt(renRel)+'</b> · 👩‍🏫 Kaede <b>'+relTxt(teacher.rel)+'</b> · '+
+    rivals.map(r=>'😈 '+r.name+' <b>'+(r.eliminated?'gone':r.scared?'fled':relTxt(r.rel))+'</b>').join(' · ');
 }
-/* ---------- desenho ---------- */
+/* ---------- drawing ---------- */
 function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
 function ellipse(x,y,rx,ry,color){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,6.29);ctx.fill();}
 function heartShape(x,y,s,color){
@@ -329,8 +450,8 @@ function heartShape(x,y,s,color){
 function drawGirl(cx,cy,o){
   const bob=Math.sin(performance.now()/280+(o.phase||0))*1.6;
   cy+=bob;
-  ellipse(cx,cy+13,13,4,'#00000055');                       // sombra
-  if(o.wings){                                               // asas de morcego
+  ellipse(cx,cy+13,13,4,'#00000055');                       // shadow
+  if(o.wings){                                               // bat wings
     ctx.fillStyle='#3a1454';
     for(const s of[-1,1]){
       ctx.beginPath();
@@ -341,18 +462,18 @@ function drawGirl(cx,cy,o){
       ctx.closePath();ctx.fill();
     }
   }
-  // Uniforme sailor: blusa branca, gola marinho, laco vermelho, saia marinho
+  // Sailor uniform: white blouse, navy collar, red bow, navy skirt
   ctx.fillStyle=o.teacher?'#3a3f52':'#f7f5ef';
   ctx.beginPath();
   ctx.moveTo(cx-7,cy-6);ctx.lineTo(cx+7,cy-6);ctx.lineTo(cx+8,cy+5);
   ctx.lineTo(cx-8,cy+5);ctx.closePath();ctx.fill();
-  ctx.fillStyle='#232c52';                                   // gola sailor
+  ctx.fillStyle='#232c52';                                   // sailor collar
   ctx.beginPath();ctx.moveTo(cx-8,cy-6);ctx.lineTo(cx+8,cy-6);
   ctx.lineTo(cx,cy+1);ctx.closePath();ctx.fill();
-  ctx.fillStyle='#c8102e';                                   // laco vermelho
+  ctx.fillStyle='#c8102e';                                   // red bow
   ellipse(cx-3.4,cy-1,3.6,2.4,'#c8102e');ellipse(cx+3.4,cy-1,3.6,2.4,'#c8102e');
   ellipse(cx,cy-1,1.8,1.8,'#a00d24');
-  ctx.fillStyle=o.teacher?'#2b2f42':'#232c52';               // saia marinho plissada
+  ctx.fillStyle=o.teacher?'#2b2f42':'#232c52';               // pleated navy skirt
   ctx.beginPath();
   ctx.moveTo(cx-8,cy+5);ctx.lineTo(cx+8,cy+5);
   ctx.lineTo(cx+13,cy+14);ctx.quadraticCurveTo(cx,cy+17,cx-13,cy+14);
@@ -360,17 +481,17 @@ function drawGirl(cx,cy,o){
   ctx.strokeStyle='#39457a';ctx.lineWidth=1;
   for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(cx+i*4,cy+6);
     ctx.lineTo(cx+i*5.6,cy+14);ctx.stroke();}
-  // pernas com meia preta e sapato
+  // legs with black stockings and shoes
   ctx.fillStyle='#2a2438';rr(cx-7,cy+14,4.6,7,2);ctx.fill();rr(cx+2.4,cy+14,4.6,7,2);ctx.fill();
   ctx.strokeStyle='#ffd9c4';ctx.lineWidth=4;ctx.lineCap='round';
   ctx.beginPath();ctx.moveTo(cx-6,cy-2);ctx.lineTo(cx-12,cy+7);ctx.stroke();
   ctx.beginPath();ctx.moveTo(cx+6,cy-2);ctx.lineTo(cx+12,cy+7);ctx.stroke();
-  ellipse(cx,cy-14,10.5,11.5,'#ffe3d0');                     // rosto
-  ctx.fillStyle=o.hair;                                      // cabelo
+  ellipse(cx,cy-14,10.5,11.5,'#ffe3d0');                     // face
+  ctx.fillStyle=o.hair;                                      // hair
   ctx.beginPath();ctx.ellipse(cx,cy-19,11.5,9,0,Math.PI,0);ctx.fill();
   rr(cx-12.5,cy-20,5,o.longHair?25:10,2.5);ctx.fill();
   rr(cx+7.5,cy-20,5,o.longHair?25:10,2.5);ctx.fill();
-  for(let i=-1;i<=1;i++)ellipse(cx+i*6,cy-21,4.4,5,o.hair); // franja
+  for(let i=-1;i<=1;i++)ellipse(cx+i*6,cy-21,4.4,5,o.hair); // bangs
   if(o.horns){
     ctx.fillStyle='#a31355';
     for(const s of[-1,1]){
@@ -379,11 +500,11 @@ function drawGirl(cx,cy,o){
       ctx.quadraticCurveTo(cx+s*9,cy-31,cx+s*10,cy-24);ctx.closePath();ctx.fill();
     }
   }
-  ellipse(cx-4,cy-13,1.9,3.1,o.eye||'#2b2140');              // olhos anime
+  ellipse(cx-4,cy-13,1.9,3.1,o.eye||'#2b2140');              // anime eyes
   ellipse(cx+4,cy-13,1.9,3.1,o.eye||'#2b2140');
   ellipse(cx-3.4,cy-14.2,.7,1,'#fff');ellipse(cx+4.6,cy-14.2,.7,1,'#fff');
   ellipse(cx-7,cy-9.5,2.6,1.5,'#ff9ebbaa');ellipse(cx+7,cy-9.5,2.6,1.5,'#ff9ebbaa');
-  heartShape(cx,cy-6.5,2.6,'#e91e63');                       // boquinha/laço
+  heartShape(cx,cy-6.5,2.6,'#e91e63');                       // little mouth/bow
   if(o.glasses){
     ctx.strokeStyle='#222';ctx.lineWidth=1.4;
     ctx.strokeRect(cx-8,cy-17,7,6);ctx.strokeRect(cx+1,cy-17,7,6);
@@ -438,19 +559,24 @@ function draw(){
       }
     }
   }
-  // fonte do patio
+  // courtyard fountain
   ellipse(420,255,86,30,'#b9c4c9');ellipse(420,252,78,25,'#8fd0e8');
   ellipse(420,250,60,17,'#a8dcf2');ellipse(420,238,16,9,'#d7e6ec');
   ctx.strokeStyle='#eaf7ff';ctx.lineWidth=2;
   for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(420,232);
     ctx.quadraticCurveTo(420+i*16,214,420+i*26,246);ctx.stroke();}
+  items.filter(i=>!i.owned).forEach(i=>{
+    ellipse(i.x*T+15,i.y*T+15,12,12,'#fff3f8dd');
+    ctx.font='15px system-ui';ctx.textAlign='center';
+    ctx.fillText(i.emoji,i.x*T+15,i.y*T+20);
+  });
   hearts.forEach((h,i)=>{
     const s=8+Math.sin(now/240+i)*1.8;
     heartShape(h.x*T+15,h.y*T+15,s,'#ff2e7e');
     heartShape(h.x*T+12,h.y*T+11,s*.32,'#ffd1e6');
   });
   const sorted=[
-    ...rivals.filter(r=>!r.scared).map(r=>({y:r.y,f:()=>drawGirl(r.x*T+15,r.y*T+16,
+    ...rivals.filter(r=>!r.scared&&!r.eliminated).map(r=>({y:r.y,f:()=>drawGirl(r.x*T+15,r.y*T+16,
       {hair:r.hair,dress:r.dress,longHair:true,phase:r.x})})),
     {y:ren.y,f:()=>drawRen(ren.x*T+15,ren.y*T+17)},
     {y:teacher.y,f:()=>drawGirl(teacher.x*T+15,teacher.y*T+16,
@@ -461,20 +587,20 @@ function draw(){
   sorted.forEach(o=>o.f());
   if(hidden){
     ctx.fillStyle='#ffe9a8';ctx.font='bold 13px system-ui';ctx.textAlign='center';
-    ctx.fillText('escondida 🚪',player.x*T+15,player.y*T-2);
+    ctx.fillText('hidden 🚪',player.x*T+15,player.y*T-2);
   }
-  if(sus>=55&&!over){ // alerta da professora
+  if(sus>=55&&!over){ // teacher alert
     ctx.fillStyle='#ffc233';ctx.font='bold 20px system-ui';ctx.textAlign='center';
     ctx.fillText('!',teacher.x*T+15,teacher.y*T-8+Math.sin(now/150)*2);
   }
-  for(const p of petals){ // pétalas caindo
+  for(const p of petals){ // falling petals
     p.y+=p.v;p.x+=Math.sin(now/700+p.ph)*.35;
     if(p.y>490){p.y=-8;p.x=Math.random()*840;}
     ellipse(p.x,p.y,p.s,p.s*.55,'#ffb7d5aa');
   }
   requestAnimationFrame(draw);
 }
-/* ---------- overlay / ajuda / GPU ---------- */
+/* ---------- overlay / help / GPU ---------- */
 const overlay=document.getElementById('overlay');
 let overlayAction=null;
 function showOverlay(title,text,btn,action){
@@ -489,50 +615,59 @@ function gpuInfo(){
   try{
     const c=document.createElement('canvas');
     const gl=c.getContext('webgl2')||c.getContext('webgl');
-    if(!gl)return 'WebGL não disponível neste WebView.';
+    if(!gl)return 'WebGL is not available in this WebView.';
     const ext=gl.getExtension('WEBGL_debug_renderer_info');
     const renderer=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
     const vendor=ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):gl.getParameter(gl.VENDOR);
-    return 'GPU: '+renderer+'<br>Fabricante: '+vendor+'<br>API do navegador: '+
+    return 'GPU: '+renderer+'<br>Vendor: '+vendor+'<br>Browser API: '+
       (window.WebGL2RenderingContext&&gl instanceof WebGL2RenderingContext?'WebGL2':'WebGL1')+
       ' ('+gl.getParameter(gl.VERSION)+')';
-  }catch(e){return 'Não foi possível detectar a GPU.';}
+  }catch(e){return 'Could not detect the GPU.';}
 }
 function showHelp(){
   paused=true;
-  showOverlay('❓ Ajuda e créditos',
-    'Cumpra as <b>8 missões</b> dos Dias 1 a 3 (painel acima do mapa): '+
-    'corações, observar o Ren, espantar rival, esconder-se, presente e confissão.<br>'+
-    'Fuja da Professora Kaede; esconda-se num <b>armário (L)</b> com 💌.<br>'+
-    '🦇 é o dash na última direção (tem cooldown). Rivais fogem com 💌 de perto.<br><br>'+
-    '<b>API gráfica deste aparelho</b><br>'+gpuInfo()+'<br><br>'+
-    'No Android, o WebGL do navegador/WebView roda sobre <b>ANGLE</b>, que traduz '+
-    'OpenGL ES/WebGL para <b>Vulkan</b> na maioria dos aparelhos modernos. '+
-    'Vulkan nativo 1.4 não é garantido em todo Android — depende do driver do aparelho. '+
-    'Este APK usa canvas 2D acelerado; o renderizador Vulkan 1.4 ray-traced vive na versão PC.',
-    'Voltar ao jogo',()=>{paused=false;});
+  showOverlay('❓ Help & credits',
+    'Complete the <b>8 missions</b> of Days 1-3 (panel above the map): '+
+    'hearts, watching Ren, dealing with rivals, hiding, a gift and the confession.<br>'+
+    'Run from Teacher Kaede; hide in a <b>locker (L)</b> with 💌.<br>'+
+    '🦇 is the dash in the last direction (has a cooldown).<br>'+
+    '<b>Backpack:</b> pick up items on the map and tap them to use - '+
+    '🔑 Locker Key, 🧪 Sleep Potion, ✉️ Anonymous Letter, 🎁 Gift, 📷 Camera, 🔮 Demon Amulet.<br>'+
+    '<b>Rivals:</b> scare them with 💌, banish them with 🌀 Banish, put them to sleep '+
+    'with the potion, or get them expelled with the anonymous letter. '+
+    'If Teacher Kaede witnesses it, suspicion spikes.<br>'+
+    '<b>Relationships</b> (-100..100) change with your actions; '+
+    'the confession needs Ren at 50+, and 90+ unlocks the special ending.<br><br>'+
+    '<b>Graphics API on this device</b><br>'+gpuInfo()+'<br><br>'+
+    'On Android, browser/WebView WebGL runs on <b>ANGLE</b>, which translates '+
+    'OpenGL ES/WebGL to <b>Vulkan</b> on most modern devices. '+
+    'Native Vulkan 1.4 is not guaranteed on every Android - it depends on the driver. '+
+    'This APK uses hardware-accelerated canvas 2D; the Vulkan 1.4 ray-traced renderer lives in the PC version.',
+    'Back to the game',()=>{paused=false;});
 }
 document.getElementById('helpBtn').onclick=showHelp;
 document.getElementById('pauseBtn').onclick=()=>{
   if(over)return;
   paused=true;
-  showOverlay('⏸️ Pausado','A Yuna está respirando fundo…','Continuar',()=>{paused=false;});
+  showOverlay('⏸️ Paused','Yuna is taking a deep breath…','Continue',()=>{paused=false;});
 };
 document.getElementById('restartBtn').onclick=()=>reset();
 document.getElementById('soundBtn').onclick=e=>{
-  soundOn=!soundOn;e.target.textContent=soundOn?'🔊 Som':'🔇 Som';
+  soundOn=!soundOn;e.target.textContent=soundOn?'🔊 Sound':'🔇 Sound';
   if(soundOn)sfx.heart();
 };
-/* ---------- entrada ---------- */
+/* ---------- input ---------- */
 document.querySelectorAll('[data-k]').forEach(b=>{
   b.addEventListener('pointerdown',e=>{e.preventDefault();step(b.dataset.k);});
 });
 document.getElementById('act').addEventListener('pointerdown',e=>{e.preventDefault();step('e');});
 document.getElementById('dash').addEventListener('pointerdown',e=>{e.preventDefault();step('q');});
+document.getElementById('banishBtn').addEventListener('pointerdown',e=>{e.preventDefault();step('x');});
 addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   const map={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d',
-             w:'w',s:'s',a:'a',d:'d',e:'e',q:'q'};
+             w:'w',s:'s',a:'a',d:'d',e:'e',q:'q',x:'x',
+             '1':'1','2':'2','3':'3','4':'4','5':'5','6':'6'};
   if(map[k]){e.preventDefault();step(map[k]);}
   else if(k==='p'||k==='escape')document.getElementById('pauseBtn').click();
   else if(k==='h')showHelp();
@@ -545,11 +680,11 @@ cv.addEventListener('touchstart',e=>{
 cv.addEventListener('touchend',e=>{
   e.preventDefault();
   const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
-  if(Math.max(Math.abs(dx),Math.abs(dy))<24){step('e');return;} // toque = interagir
+  if(Math.max(Math.abs(dx),Math.abs(dy))<24){step('e');return;} // tap = interact
   step(Math.abs(dx)>Math.abs(dy)?(dx>0?'d':'a'):(dy>0?'s':'w'));
 },{passive:false});
 document.addEventListener('contextmenu',e=>e.preventDefault());
-function fitCanvas(){ // nitidez em telas de alta densidade
+function fitCanvas(){ // sharpness on high-density screens
   const dpr=Math.min(window.devicePixelRatio||1,2);
   cv.width=840*dpr;cv.height=480*dpr;
   ctx.setTransform(dpr,0,0,dpr,0,0);

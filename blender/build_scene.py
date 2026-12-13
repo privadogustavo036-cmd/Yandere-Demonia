@@ -1,19 +1,26 @@
 """
-Yandere Demonia — cena e personagens modelados no Blender via bpy.
+Obsessive Heart: Sakura Academy -- Blender scene and characters (v3).
 
-Uso:
+Build:
     blender --background --python blender/build_scene.py
 
-Gera:
+Outputs:
     blender/yandere-demonia.blend
     blender/models/yuna.glb, ren.glb, rival.glb
     art/blender.png (1280x720, Cycles CPU)
 
-V2 (referencia do Gustavo): proporcoes anime-realistas (~7 cabecas, sem chibi),
-uniforme sailor branco/marinho com laco vermelho para as garotas, patio de
-pedra com fonte central, sakuras e sombras suaves. Malhas 3D de verdade
-(primitivas suavizadas + subdivisao + malhas customizadas), nao SDF de shader.
-Convencao: Z para cima, personagem olhando para -Y (camera em Y negativo).
+V3 follows the approved Canva poster: Yuna in the foreground, very anime --
+long black hair built from many tapered ribbon strands with a pink fresnel
+rim, big red eyes with a tiny heart in each iris, blush, curved pink horns,
+detailed bat wings, pink dress with puff sleeves and layered frills, hands
+pressed to her cheeks. Ren and the rivals share the same detailed anime
+style (sailor uniforms) with less geometry. Sunset-pink lighting, fountain,
+sakura trees, falling petals, floating hearts and depth of field.
+
+Techniques: custom tube/ribbon/lathe meshes, subdivision surface, bevels,
+Principled BSDF with subsurface skin, fabric/hair sheen, fresnel hair rim,
+procedural bump, gradient sunset world, DOF. Convention: Z up, characters
+face -Y (camera at negative Y). All characters are adults.
 """
 import bpy
 import math
@@ -21,7 +28,7 @@ import os
 import random
 from mathutils import Vector
 
-random.seed(42)
+random.seed(20261213)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLENDER_DIR = os.path.join(ROOT, "blender")
 MODELS_DIR = os.path.join(BLENDER_DIR, "models")
@@ -29,7 +36,7 @@ ART_DIR = os.path.join(ROOT, "art")
 os.makedirs(MODELS_DIR, exist_ok=True)
 os.makedirs(ART_DIR, exist_ok=True)
 
-# ---------------------------------------------------------------- limpeza
+# ------------------------------------------------------------------ cleanup
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete()
 for block in (bpy.data.meshes, bpy.data.curves, bpy.data.materials,
@@ -38,31 +45,62 @@ for block in (bpy.data.meshes, bpy.data.curves, bpy.data.materials,
         if item.users == 0:
             block.remove(item)
 
-# ---------------------------------------------------------------- materiais
+# ------------------------------------------------------------------ materials
 MATS = {}
 
-def mat(name, color, roughness=0.62, metallic=0.0, emission=None,
-        emission_strength=0.0, alpha=1.0, subsurface=0.0):
+
+def _set(bsdf, names, value):
+    for n in names:
+        if n in bsdf.inputs:
+            bsdf.inputs[n].default_value = value
+            return
+
+
+def mat(name, color, roughness=0.6, metallic=0.0, emission=None,
+        emission_strength=0.0, alpha=1.0, subsurface=0.0, sheen=0.0,
+        sheen_color=None, coat=0.0, transmission=0.0, bump=0.0,
+        bump_scale=18.0):
     if name in MATS:
         return MATS[name]
     m = bpy.data.materials.new(name)
     m.use_nodes = True
-    bsdf = m.node_tree.nodes["Principled BSDF"]
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = (*(c ** 2.2 for c in color), 1.0)
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Alpha"].default_value = alpha
-    if subsurface and "Subsurface Weight" in bsdf.inputs:
-        bsdf.inputs["Subsurface Weight"].default_value = subsurface
-        if "Subsurface Radius" in bsdf.inputs:
-            bsdf.inputs["Subsurface Radius"].default_value = (0.35, 0.12, 0.08)
+    if subsurface:
+        _set(bsdf, ["Subsurface Weight"], subsurface)
+        _set(bsdf, ["Subsurface Radius"], (0.45, 0.16, 0.10))
+        _set(bsdf, ["Subsurface Scale"], 0.02)
+    if sheen:
+        _set(bsdf, ["Sheen Weight"], sheen)
+        if sheen_color:
+            _set(bsdf, ["Sheen Color"],
+                 (*(c ** 2.2 for c in sheen_color), 1.0))
+        _set(bsdf, ["Sheen Roughness"], 0.35)
+    if coat:
+        _set(bsdf, ["Coat Weight"], coat)
+        _set(bsdf, ["Coat Roughness"], 0.18)
+    if transmission:
+        _set(bsdf, ["Transmission Weight"], transmission)
+        _set(bsdf, ["IOR"], 1.33)
     if emission is not None:
-        for key in ("Emission Color", "Emission"):
-            if key in bsdf.inputs:
-                bsdf.inputs[key].default_value = (*emission, 1.0)
-                break
-        if "Emission Strength" in bsdf.inputs:
-            bsdf.inputs["Emission Strength"].default_value = emission_strength
+        _set(bsdf, ["Emission Color", "Emission"],
+             (*(c ** 2.2 for c in emission), 1.0))
+        _set(bsdf, ["Emission Strength"], emission_strength)
+    if bump:
+        tex = nt.nodes.new("ShaderNodeTexCoord")
+        noise = nt.nodes.new("ShaderNodeTexNoise")
+        noise.inputs["Scale"].default_value = bump_scale
+        noise.inputs["Detail"].default_value = 4.0
+        bump_node = nt.nodes.new("ShaderNodeBump")
+        bump_node.inputs["Strength"].default_value = bump
+        bump_node.inputs["Distance"].default_value = 0.012
+        nt.links.new(tex.outputs["Object"], noise.inputs["Vector"])
+        nt.links.new(noise.outputs["Fac"], bump_node.inputs["Height"])
+        nt.links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
     if alpha < 1.0:
         try:
             m.surface_render_method = "BLENDED"
@@ -71,54 +109,137 @@ def mat(name, color, roughness=0.62, metallic=0.0, emission=None,
     MATS[name] = m
     return m
 
-SKIN      = mat("Pele",        (1.00, 0.80, 0.70), 0.55, subsurface=0.35)
-WHITE     = mat("Branco",      (0.97, 0.95, 0.98), 0.65)
-BLACK     = mat("Preto",       (0.05, 0.04, 0.08), 0.50)
-EYE_WHITE = mat("OlhoBranco",  (1.00, 1.00, 1.00), 0.18)
-BLUSH     = mat("Blush",       (1.00, 0.55, 0.62), 0.85, alpha=0.75)
-MOUTH     = mat("Boca",        (0.72, 0.16, 0.30), 0.45)
-HAIR_YUNA = mat("CabeloYuna",  (0.07, 0.05, 0.12), 0.42)
-HAIR_PINK = mat("PontasRosa",  (0.95, 0.35, 0.62), 0.50,
-                emission=(0.45, 0.03, 0.16), emission_strength=0.35)
-DRESS_YUNA= mat("VestidoYuna", (0.62, 0.04, 0.22), 0.52)
-WING      = mat("Asas",        (0.16, 0.05, 0.30), 0.48)
-HORN      = mat("Chifres",     (0.45, 0.05, 0.18), 0.35)
-EYE_RED   = mat("OlhoVermelho",(0.85, 0.04, 0.16), 0.15,
-                emission=(0.65, 0.01, 0.06), emission_strength=0.8)
-HEART     = mat("Coracao",     (0.92, 0.08, 0.34), 0.35,
-                emission=(0.55, 0.02, 0.14), emission_strength=0.7)
-HAIR_REN  = mat("CabeloRen",   (0.13, 0.11, 0.20), 0.48)
-JACKET    = mat("JaquetaRen",  (0.13, 0.22, 0.55), 0.68)
-PANTS     = mat("CalcaRen",    (0.10, 0.13, 0.28), 0.75)
-EYE_BLUE  = mat("OlhoAzul",    (0.10, 0.28, 0.75), 0.15)
-HAIR_RIVAL= mat("CabeloRival", (0.48, 0.27, 0.13), 0.50)
-DRESS_RIVAL=mat("VestidoRival",(0.28, 0.46, 0.82), 0.60)
-EYE_BROWN = mat("OlhoCastanho",(0.38, 0.20, 0.08), 0.15)
-GRASS     = mat("Grama",       (0.16, 0.42, 0.18), 0.95)
-PATH      = mat("Caminho",     (0.72, 0.62, 0.52), 0.38)
-WALL      = mat("Parede",      (0.90, 0.80, 0.68), 0.85)
-ROOF      = mat("Telhado",     (0.42, 0.12, 0.24), 0.65)
-WOOD      = mat("Madeira",     (0.36, 0.20, 0.13), 0.90)
-DOOR      = mat("Porta",       (0.30, 0.14, 0.10), 0.80)
-WINDOW_LIT= mat("JanelaAcesa", (1.00, 0.78, 0.42), 0.25,
-                emission=(1.00, 0.62, 0.28), emission_strength=1.6)
-WINDOW_DARK=mat("JanelaEscura",(0.20, 0.38, 0.62), 0.15, metallic=0.35)
-SAKURA    = mat("Sakura",      (1.00, 0.66, 0.80), 0.92)
-SAKURA2   = mat("SakuraClara", (1.00, 0.78, 0.88), 0.92)
-SIGN      = mat("Placa",       (0.20, 0.07, 0.34), 0.50)
-NAVY      = mat("Marinho",     (0.05, 0.09, 0.30), 0.62)
-BOW_RED   = mat("LacoVermelho",(0.78, 0.05, 0.14), 0.50)
-BLOUSE    = mat("BlusaBranca", (0.98, 0.97, 0.99), 0.72)
-SOCK      = mat("MeiaPreta",   (0.06, 0.06, 0.09), 0.80)
-STONE     = mat("PedraPatio",  (0.78, 0.76, 0.74), 0.55)
-STONE_D   = mat("PedraJunta",  (0.62, 0.60, 0.58), 0.70)
-WATER     = mat("AguaFonte",   (0.35, 0.70, 0.95), 0.08, metallic=0.1,
-                emission=(0.10, 0.30, 0.55), emission_strength=0.35, alpha=0.88)
-HAIR_RIVAL2=mat("CabeloRosa",  (0.92, 0.55, 0.72), 0.50)
 
-# ---------------------------------------------------------------- primitivas
+def hair_material(name, base, rim):
+    """Anime hair: dark base + pink fresnel rim light baked into the shader,
+    plus sheen -- the glossy poster look."""
+    if name in MATS:
+        return MATS[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.38
+    _set(bsdf, ["Sheen Weight"], 1.0)
+    _set(bsdf, ["Sheen Color"], (*(c ** 2.2 for c in rim), 1.0))
+    _set(bsdf, ["Sheen Roughness"], 0.28)
+    _set(bsdf, ["Coat Weight"], 0.55)
+    _set(bsdf, ["Coat Roughness"], 0.22)
+    fres = nt.nodes.new("ShaderNodeFresnel")
+    fres.inputs["IOR"].default_value = 1.55
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.18
+    ramp.color_ramp.elements[0].color = (0, 0, 0, 1)
+    ramp.color_ramp.elements[1].position = 0.92
+    ramp.color_ramp.elements[1].color = (1, 1, 1, 1)
+    mix = nt.nodes.new("ShaderNodeMixRGB")
+    mix.inputs[1].default_value = (*(c ** 2.2 for c in base), 1.0)
+    mix.inputs[2].default_value = (*(c ** 2.2 for c in rim), 1.0)
+    nt.links.new(fres.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], mix.inputs["Fac"])
+    nt.links.new(mix.outputs["Color"], bsdf.inputs["Base Color"])
+    MATS[name] = m
+    return m
+
+
+def iris_material(name, deep, bright):
+    """Layered anime iris: radial gradient from bright top to deep bottom,
+    clearcoat gloss and a soft emissive glow."""
+    if name in MATS:
+        return MATS[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.08
+    _set(bsdf, ["Coat Weight"], 1.0)
+    _set(bsdf, ["Coat Roughness"], 0.05)
+    _set(bsdf, ["Emission Color", "Emission"],
+         (*(c ** 2.2 for c in bright), 1.0))
+    _set(bsdf, ["Emission Strength"], 0.55)
+    tex = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.15
+    ramp.color_ramp.elements[0].color = (*(c ** 2.2 for c in deep), 1.0)
+    ramp.color_ramp.elements[1].position = 0.85
+    ramp.color_ramp.elements[1].color = (*(c ** 2.2 for c in bright), 1.0)
+    nt.links.new(tex.outputs["Object"], sep.inputs["Vector"])
+    nt.links.new(sep.outputs["Z"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    MATS[name] = m
+    return m
+
+
+SKIN = mat("Skin", (1.00, 0.81, 0.72), 0.48, subsurface=0.55)
+SKIN_SHADOW = mat("SkinShadow", (0.96, 0.72, 0.63), 0.55, subsurface=0.4)
+WHITE = mat("White", (0.98, 0.96, 0.99), 0.6, sheen=0.5,
+            sheen_color=(1.0, 0.85, 0.92))
+LACE = mat("Lace", (1.00, 0.93, 0.96), 0.75, sheen=0.8,
+           sheen_color=(1.0, 0.75, 0.88), bump=0.25, bump_scale=60.0)
+BLACK = mat("Black", (0.05, 0.04, 0.08), 0.45)
+EYE_WHITE = mat("EyeWhite", (1.0, 1.0, 1.0), 0.10, coat=1.0)
+BLUSH = mat("Blush", (1.00, 0.48, 0.58), 0.9, alpha=0.55)
+MOUTH = mat("Mouth", (0.78, 0.20, 0.36), 0.35, coat=0.6)
+HAIR_YUNA = hair_material("HairYuna", (0.10, 0.055, 0.18), (1.0, 0.28, 0.64))
+HAIR_TIP = mat("HairPinkTips", (0.96, 0.30, 0.60), 0.42,
+               emission=(0.55, 0.03, 0.20), emission_strength=0.45,
+               sheen=1.0, sheen_color=(1.0, 0.5, 0.8))
+DRESS = mat("DressPink", (0.98, 0.52, 0.68), 0.55, sheen=1.0,
+            sheen_color=(1.0, 0.65, 0.85), bump=0.15, bump_scale=45.0)
+DRESS_DEEP = mat("DressDeepPink", (0.88, 0.28, 0.50), 0.52, sheen=1.0,
+                 sheen_color=(1.0, 0.55, 0.80))
+WING = mat("WingMembrane", (0.34, 0.10, 0.48), 0.42, sheen=0.9,
+           sheen_color=(0.95, 0.30, 0.70), alpha=0.96)
+WING_BONE = mat("WingBone", (0.38, 0.07, 0.30), 0.38, coat=0.5)
+HORN = mat("HornsPink", (0.97, 0.30, 0.56), 0.30, coat=0.8,
+           emission=(0.60, 0.04, 0.24), emission_strength=0.35)
+EYE_RED = iris_material("IrisRed", (0.45, 0.01, 0.10), (1.0, 0.25, 0.48))
+EYE_BLUE = iris_material("IrisBlue", (0.03, 0.10, 0.45), (0.35, 0.60, 1.0))
+EYE_BROWN = iris_material("IrisBrown", (0.22, 0.09, 0.02), (0.85, 0.48, 0.18))
+EYE_GREEN = iris_material("IrisGreen", (0.02, 0.28, 0.16), (0.35, 0.95, 0.60))
+HEART = mat("Heart", (0.96, 0.16, 0.42), 0.28, coat=0.8,
+            emission=(0.75, 0.05, 0.28), emission_strength=1.1)
+HEART_SOFT = mat("HeartSoft", (1.0, 0.55, 0.72), 0.4,
+                 emission=(0.85, 0.25, 0.45), emission_strength=0.8)
+HAIR_REN = hair_material("HairRen", (0.08, 0.07, 0.14), (0.45, 0.42, 0.85))
+HAIR_BROWN = hair_material("HairBrown", (0.30, 0.16, 0.07), (0.95, 0.55, 0.30))
+HAIR_PINK = hair_material("HairPink", (0.85, 0.42, 0.62), (1.0, 0.75, 0.92))
+HAIR_BLONDE = hair_material("HairBlonde", (0.80, 0.58, 0.28), (1.0, 0.85, 0.55))
+NAVY = mat("Navy", (0.06, 0.10, 0.32), 0.6, sheen=0.6,
+           sheen_color=(0.45, 0.55, 1.0))
+BLOUSE = mat("BlouseWhite", (0.98, 0.97, 0.99), 0.7, sheen=0.6,
+             sheen_color=(1.0, 0.88, 0.94), bump=0.12, bump_scale=50.0)
+BOW_RED = mat("BowRed", (0.82, 0.06, 0.16), 0.48, sheen=0.9,
+              sheen_color=(1.0, 0.45, 0.55))
+SOCK = mat("SocksBlack", (0.06, 0.06, 0.10), 0.8)
+SHOE = mat("Shoes", (0.10, 0.05, 0.10), 0.32, coat=0.9)
+GRASS = mat("Grass", (0.20, 0.44, 0.20), 0.95, bump=0.4, bump_scale=30.0)
+STONE = mat("CourtyardStone", (0.82, 0.74, 0.70), 0.42, bump=0.35,
+            bump_scale=22.0)
+STONE_D = mat("StoneJoint", (0.62, 0.56, 0.54), 0.65, bump=0.3,
+              bump_scale=22.0)
+WALL = mat("SchoolWall", (0.93, 0.82, 0.70), 0.85, bump=0.18, bump_scale=14.0)
+ROOF = mat("Roof", (0.45, 0.14, 0.28), 0.62)
+WOOD = mat("Wood", (0.34, 0.19, 0.12), 0.9, bump=0.5, bump_scale=9.0)
+DOOR = mat("Door", (0.32, 0.15, 0.11), 0.8)
+WINDOW_LIT = mat("WindowLit", (1.0, 0.78, 0.42), 0.22,
+                 emission=(1.0, 0.60, 0.26), emission_strength=2.0)
+WINDOW_DARK = mat("WindowDark", (0.24, 0.36, 0.60), 0.12, metallic=0.4,
+                  coat=1.0)
+SAKURA = mat("Sakura", (1.0, 0.62, 0.78), 0.9, sheen=0.7,
+             sheen_color=(1.0, 0.8, 0.92))
+SAKURA2 = mat("SakuraLight", (1.0, 0.78, 0.88), 0.9, sheen=0.7,
+              sheen_color=(1.0, 0.9, 0.97))
+SAKURA_DEEP = mat("SakuraDeep", (0.96, 0.42, 0.66), 0.9)
+PETAL = mat("Petal", (1.0, 0.70, 0.84), 0.85, alpha=0.95)
+SIGN = mat("Sign", (0.22, 0.08, 0.38), 0.5)
+WATER = mat("FountainWater", (0.45, 0.72, 0.96), 0.06, transmission=0.55,
+            emission=(0.25, 0.45, 0.75), emission_strength=0.25, alpha=0.92)
+
+# ------------------------------------------------------------------ geometry
 def finish(obj, material, parent=None, smooth=True, subdiv=0, bevel=0.0):
-    if material:
+    if material and obj.type == "MESH":
         obj.data.materials.append(material)
     if smooth and obj.type == "MESH":
         for poly in obj.data.polygons:
@@ -127,26 +248,34 @@ def finish(obj, material, parent=None, smooth=True, subdiv=0, bevel=0.0):
         mod = obj.modifiers.new("Bevel", "BEVEL")
         mod.width = bevel
         mod.segments = 3
+        mod.limit_method = "ANGLE"
     if subdiv > 0:
-        mod = obj.modifiers.new("Subdivisao", "SUBSURF")
+        mod = obj.modifiers.new("Subdivision", "SUBSURF")
         mod.levels = subdiv
         mod.render_levels = subdiv
     if parent:
         obj.parent = parent
     return obj
 
-def ellipsoid(name, loc, scale, material, parent=None, subdiv=1):
+
+def ellipsoid(name, loc, scale, material, parent=None, subdiv=1,
+              segments=32, rings=24, rotation=(0, 0, 0)):
     bpy.ops.mesh.primitive_uv_sphere_add(
-        segments=24, ring_count=16, radius=1.0, location=loc)
+        segments=segments, ring_count=rings, radius=1.0, location=loc)
     obj = bpy.context.active_object
     obj.name = name
     obj.scale = scale
+    obj.rotation_euler = rotation
     return finish(obj, material, parent, subdiv=subdiv)
 
-def sphere(name, loc, radius, material, parent=None, subdiv=1):
-    return ellipsoid(name, loc, (radius, radius, radius), material, parent, subdiv)
 
-def box(name, loc, scale, material, parent=None, bevel=0.02, rotation=(0, 0, 0)):
+def sphere(name, loc, radius, material, parent=None, subdiv=1):
+    return ellipsoid(name, loc, (radius, radius, radius), material, parent,
+                     subdiv)
+
+
+def box(name, loc, scale, material, parent=None, bevel=0.02,
+        rotation=(0, 0, 0)):
     bpy.ops.mesh.primitive_cube_add(location=loc)
     obj = bpy.context.active_object
     obj.name = name
@@ -154,56 +283,21 @@ def box(name, loc, scale, material, parent=None, bevel=0.02, rotation=(0, 0, 0))
     obj.rotation_euler = rotation
     return finish(obj, material, parent, smooth=False, bevel=bevel)
 
-def cone(name, loc, radius1, radius2, depth, material, parent=None,
-         rotation=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cone_add(
-        vertices=24, radius1=radius1, radius2=radius2, depth=depth,
-        location=loc)
+
+def torus(name, loc, major, minor, material, parent=None,
+          rotation=(0, 0, 0), scale=(1, 1, 1)):
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=major, minor_radius=minor, major_segments=48,
+        minor_segments=14, location=loc)
     obj = bpy.context.active_object
     obj.name = name
     obj.rotation_euler = rotation
+    obj.scale = scale
     return finish(obj, material, parent, subdiv=1)
 
-def capsule(name, a, b, radius, material, parent=None, radius_b=None):
-    """Capsula entre dois pontos: cilindro + esferas nas pontas (grupo)."""
-    a, b = Vector(a), Vector(b)
-    mid = (a + b) / 2
-    direction = b - a
-    length = direction.length
-    bpy.ops.mesh.primitive_cylinder_add(
-        vertices=16, radius=radius, depth=length, location=mid)
-    cyl = bpy.context.active_object
-    cyl.name = name
-    cyl.rotation_mode = "QUATERNION"
-    cyl.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(
-        direction.normalized())
-    finish(cyl, material, parent, subdiv=1)
-    sphere(name + "_a", tuple(a), radius, material, parent)
-    sphere(name + "_b", tuple(b), radius_b if radius_b else radius,
-           material, parent)
-    return cyl
-
-def tapered_strand(name, points, r0, r1, material, parent=None):
-    """Mecha/rabo/chifre curvo: esferas decrescentes ao longo de uma curva."""
-    pts = [Vector(p) for p in points]
-    # Catmull-Rom simples
-    samples = []
-    ext = [pts[0]] + pts + [pts[-1]]
-    for i in range(len(ext) - 3):
-        for t in [j / 6 for j in range(6)]:
-            p = 0.5 * ((2 * ext[i + 1]) +
-                       (-ext[i] + ext[i + 2]) * t +
-                       (2 * ext[i] - 5 * ext[i + 1] + 4 * ext[i + 2] - ext[i + 3]) * t * t +
-                       (-ext[i] + 3 * ext[i + 1] - 3 * ext[i + 2] + ext[i + 3]) * t * t * t)
-            samples.append(p)
-    samples.append(pts[-1])
-    n = len(samples)
-    for i, p in enumerate(samples):
-        r = r0 + (r1 - r0) * (i / max(n - 1, 1))
-        sphere(f"{name}_{i}", tuple(p), r, material, parent, subdiv=0)
 
 def custom_mesh(name, verts, faces, material, parent=None, loc=(0, 0, 0),
-                smooth=True, solidify=0.0, subdiv=0):
+                smooth=True, solidify=0.0, subdiv=0, bevel=0.0):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     mesh.update()
@@ -211,408 +305,863 @@ def custom_mesh(name, verts, faces, material, parent=None, loc=(0, 0, 0),
     bpy.context.collection.objects.link(obj)
     obj.location = loc
     if solidify > 0:
-        mod = obj.modifiers.new("Espessura", "SOLIDIFY")
+        mod = obj.modifiers.new("Thickness", "SOLIDIFY")
         mod.thickness = solidify
-    return finish(obj, material, parent, smooth=smooth, subdiv=subdiv)
+        mod.offset = 0.0
+    return finish(obj, material, parent, smooth=smooth, subdiv=subdiv,
+                  bevel=bevel)
 
-def skirt(name, center, top_r, bottom_r, top_z, bottom_z, material,
-          parent=None, waves=10):
-    """Saia por revolucao com bainha ondulada (babado)."""
-    rings = [(top_z, top_r), ((top_z + bottom_z) / 2, (top_r + bottom_r) / 2 + 0.03),
-             (bottom_z + 0.05, bottom_r), (bottom_z, bottom_r + 0.045)]
-    seg = 96
+
+def catmull(points, samples_per_seg=7):
+    pts = [Vector(p) for p in points]
+    ext = [pts[0]] + pts + [pts[-1]]
+    out = []
+    for i in range(len(ext) - 3):
+        for j in range(samples_per_seg):
+            t = j / samples_per_seg
+            p = 0.5 * ((2 * ext[i + 1])
+                       + (-ext[i] + ext[i + 2]) * t
+                       + (2 * ext[i] - 5 * ext[i + 1] + 4 * ext[i + 2]
+                          - ext[i + 3]) * t * t
+                       + (-ext[i] + 3 * ext[i + 1] - 3 * ext[i + 2]
+                          + ext[i + 3]) * t * t * t)
+            out.append(p)
+    out.append(pts[-1])
+    return out
+
+
+def tube(name, points, r0, r1, material, parent=None, radial=12,
+         samples_per_seg=7, cap=True, bulge=0.0):
+    """Smooth tapered tube along a Catmull-Rom curve (hair strands, horns,
+    arms, branches, lashes...). Optional mid bulge for organic shapes."""
+    pts = catmull(points, samples_per_seg)
+    n = len(pts)
     verts, faces = [], []
-    for ri, (z, r) in enumerate(rings):
-        for i in range(seg):
-            a = 2 * math.pi * i / seg
-            wobble = 1.0 + (0.028 * abs(math.sin(a * waves)) if ri >= 1 else 0.0)
-            zz = z + (0.028 * math.cos(a * waves) if ri == len(rings) - 1 else 0.0)
-            verts.append((center[0] + math.cos(a) * r * wobble,
-                          center[1] + math.sin(a) * r * wobble, zz))
-    for ri in range(len(rings) - 1):
-        for i in range(seg):
-            a = ri * seg + i
-            b = ri * seg + (i + 1) % seg
-            faces.append((a, b, b + seg, a + seg))
-    return custom_mesh(name, verts, faces, material, parent, solidify=0.012)
+    for i, p in enumerate(pts):
+        t = i / max(n - 1, 1)
+        r = r0 + (r1 - r0) * t
+        if bulge:
+            r *= 1.0 + bulge * math.sin(math.pi * t)
+        tangent = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)])
+        if tangent.length == 0:
+            tangent = Vector((0, 0, 1))
+        tangent.normalize()
+        ref = Vector((0, 1, 0))
+        if abs(tangent.dot(ref)) > 0.9:
+            ref = Vector((1, 0, 0))
+        side = tangent.cross(ref).normalized()
+        up = side.cross(tangent).normalized()
+        for j in range(radial):
+            a = 2 * math.pi * j / radial
+            verts.append(tuple(p + (side * math.cos(a)
+                                    + up * math.sin(a)) * r))
+    for i in range(n - 1):
+        for j in range(radial):
+            a = i * radial + j
+            b = i * radial + (j + 1) % radial
+            faces.append((a, b, b + radial, a + radial))
+    if cap:
+        start = len(verts)
+        verts.append(tuple(pts[0]))
+        end = len(verts)
+        verts.append(tuple(pts[-1]))
+        for j in range(radial):
+            faces.append((start, (j + 1) % radial, j))
+            base = (n - 1) * radial
+            faces.append((end, base + j, base + (j + 1) % radial))
+    return custom_mesh(name, verts, faces, material, parent, subdiv=1)
 
-def wing(name, side, material, parent=None):
-    """Asa de morcego: membrana recortada + ossos."""
-    s = side
-    pts = [(0.08, 0.16, 1.30), (0.48, 0.24, 1.62), (0.88, 0.28, 1.80),
-           (0.98, 0.28, 1.38), (0.74, 0.26, 1.30), (0.80, 0.26, 0.98),
-           (0.52, 0.24, 1.04), (0.46, 0.22, 0.78), (0.22, 0.18, 0.94),
-           (0.10, 0.16, 1.08)]
-    verts = [(s * x * 0.78, y, 1.05 + (z - 1.05) * 0.82) for x, y, z in pts]
-    faces = [tuple(range(len(verts)))]
-    custom_mesh(name + "_membrana", verts, faces, material, parent,
-                solidify=0.016)
-    capsule(name + "_osso1", (s * 0.10, 0.16, 1.30), (s * 0.88, 0.28, 1.80),
-            0.035, HORN, parent, radius_b=0.022)
-    capsule(name + "_osso2", (s * 0.88, 0.28, 1.80), (s * 0.98, 0.28, 1.38),
-            0.024, HORN, parent, radius_b=0.016)
-    capsule(name + "_osso3", (s * 0.48, 0.24, 1.62), (s * 0.52, 0.24, 1.04),
-            0.020, HORN, parent, radius_b=0.012)
 
-def heart(name, loc, size, material, parent=None, rotation_z=0.0):
-    """Coracao extrudado a partir de poligono 2D (plano XZ)."""
+def ribbon(name, points, w0, w1, material, parent=None, thickness=0.007,
+           samples_per_seg=7, twist=0.0):
+    """Flat tapered hair ribbon facing the camera (-Y), with a pointed tip.
+    Layered ribbons are what makes the poster hair read as anime strands."""
+    pts = catmull(points, samples_per_seg)
+    n = len(pts)
+    verts, faces = [], []
+    for i, p in enumerate(pts):
+        t = i / max(n - 1, 1)
+        w = (w0 + (w1 - w0) * t) * 0.5
+        if t > 0.82:  # sharpen the tip
+            w *= max(0.12, 1.0 - (t - 0.82) / 0.18 * 0.88)
+        tangent = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)])
+        tangent.z = tangent.z
+        side = Vector((tangent.z, 0, -tangent.x))
+        if side.length == 0:
+            side = Vector((1, 0, 0))
+        side.normalize()
+        if twist:
+            ang = twist * t
+            side = Vector((side.x * math.cos(ang), math.sin(ang) * 0.7,
+                           side.z * math.cos(ang)))
+        # slight dome across the ribbon so light rolls over it
+        verts.append(tuple(p - side * w))
+        verts.append(tuple(p + Vector((0, -thickness * 1.6, 0))))
+        verts.append(tuple(p + side * w))
+    for i in range(n - 1):
+        for j in range(2):
+            a = i * 3 + j
+            faces.append((a, a + 1, a + 4, a + 3))
+    return custom_mesh(name, verts, faces, material, parent,
+                       solidify=thickness, subdiv=1)
+
+
+def lathe(name, center, profile, material, parent=None, segments=72,
+          wave_count=0, wave_amp=0.0, wave_z=0.0, ellipse_y=0.82):
+    """Surface of revolution from (z, radius) profile points, with optional
+    scalloped waves -- skirts, frills, bodices, fountain tiers."""
+    verts, faces = [], []
+    for ri, (z, r) in enumerate(profile):
+        edge = ri / max(len(profile) - 1, 1)
+        for i in range(segments):
+            a = 2 * math.pi * i / segments
+            wob = 1.0 + wave_amp * edge * math.sin(a * wave_count)
+            zz = z + wave_z * edge * math.cos(a * wave_count)
+            verts.append((center[0] + math.cos(a) * r * wob,
+                          center[1] + math.sin(a) * r * wob * ellipse_y, zz))
+    for ri in range(len(profile) - 1):
+        for i in range(segments):
+            a = ri * segments + i
+            b = ri * segments + (i + 1) % segments
+            faces.append((a, b, b + segments, a + segments))
+    return custom_mesh(name, verts, faces, material, parent, solidify=0.010,
+                       subdiv=1)
+
+
+def frill_ring(name, center, z, radius, material, parent=None,
+               scallops=22, drop=0.055, ellipse_y=0.82):
+    """Layered lace frill: two wavy lathe bands."""
+    lathe(name + "_a", center,
+          [(z, radius * 0.92), (z - drop * 0.55, radius),
+           (z - drop, radius * 1.05)],
+          material, parent, segments=96, wave_count=scallops,
+          wave_amp=0.045, wave_z=0.016, ellipse_y=ellipse_y)
+    lathe(name + "_b", center,
+          [(z - drop * 0.4, radius * 0.97), (z - drop * 1.15, radius * 1.08)],
+          material, parent, segments=96, wave_count=scallops,
+          wave_amp=0.055, wave_z=0.020, ellipse_y=ellipse_y)
+
+
+def heart(name, loc, size, material, parent=None, rotation=(0, 0, 0),
+          depth=0.5):
+    """Extruded heart from the classic parametric curve, beveled."""
     pts = []
-    for i in range(28):
-        t = 2 * math.pi * i / 28
+    for i in range(36):
+        t = 2 * math.pi * i / 36
         x = 16 * math.sin(t) ** 3
         z = (13 * math.cos(t) - 5 * math.cos(2 * t)
              - 2 * math.cos(3 * t) - math.cos(4 * t))
         pts.append((x * size / 16, 0, z * size / 16))
     obj = custom_mesh(name, pts, [tuple(range(len(pts)))], material, parent,
-                      loc=loc, solidify=size * 0.55, subdiv=1)
-    obj.rotation_euler = (0, 0, rotation_z)
+                      loc=loc, solidify=size * depth, subdiv=1,
+                      bevel=size * 0.16)
+    obj.rotation_euler = rotation
     return obj
 
-# ---------------------------------------------------------------- personagens
-def build_character(name, pos, hair_mat, dress_mat, eye_mat, *,
-                    demon=False, male=False, long_hair=True):
-    """Personagem anime-realista (~7 cabecas). Altura ~1.68m (garotas) /
-    ~1.75m (Ren). Uniforme sailor da referencia: blusa branca, gola
-    marinho, laco vermelho, saia plissada marinho, meias pretas 3/4."""
+
+def bow(name, loc, size, material, parent=None, tilt=0.0):
+    sphere(name + "_knot", loc, size * 0.34, material, parent)
+    for side in (-1, 1):
+        ellipsoid(name + f"_loop{side}",
+                  (loc[0] + side * size * 0.85, loc[1], loc[2] + size * 0.12),
+                  (size * 0.85, size * 0.30, size * 0.52), material, parent,
+                  rotation=(0, side * 0.35, side * (0.30 + tilt)))
+        tube(name + f"_tail{side}",
+             [(loc[0] + side * size * 0.25, loc[1] + 0.005, loc[2] - size * 0.2),
+              (loc[0] + side * size * 0.55, loc[1], loc[2] - size * 1.1),
+              (loc[0] + side * size * 0.42, loc[1], loc[2] - size * 1.9)],
+             size * 0.30, size * 0.20, material, parent, radial=8)
+
+
+def wing(name, side, material, bone_material, parent=None, scale=1.0,
+         origin=(0.10, 0.13, 1.34)):
+    """Detailed bat wing: scalloped membrane with finger bones and claw."""
+    s = side
+    ox, oy, oz = origin
+    outline = [(0.00, 0.02), (0.30, 0.30), (0.62, 0.48), (0.86, 0.52),
+               (0.80, 0.18), (0.62, 0.24), (0.66, -0.10), (0.46, -0.02),
+               (0.44, -0.34), (0.26, -0.18), (0.16, -0.42), (0.04, -0.20)]
+    verts = [(ox + s * x * scale, oy + 0.05 * abs(x), oz + z * scale)
+             for x, z in outline]
+    custom_mesh(name + "_membrane", verts, [tuple(range(len(verts)))],
+                material, parent, solidify=0.008, subdiv=1)
+    # arm + finger bones radiating to the scallop points
+    tube(name + "_arm",
+         [(ox, oy, oz), (ox + s * 0.34 * scale, oy + 0.03, oz + 0.34 * scale),
+          (ox + s * 0.64 * scale, oy + 0.05, oz + 0.50 * scale),
+          (ox + s * 0.86 * scale, oy + 0.06, oz + 0.52 * scale)],
+         0.030 * scale, 0.010 * scale, bone_material, parent, radial=10)
+    for i, (tx, tz) in enumerate([(0.80, 0.18), (0.66, -0.10),
+                                  (0.44, -0.34), (0.16, -0.42)]):
+        tube(name + f"_finger{i}",
+             [(ox + s * 0.30 * scale, oy + 0.02, oz + 0.28 * scale),
+              (ox + s * (0.30 + tx) / 2 * scale, oy + 0.04,
+               oz + (0.28 + tz) / 2 * scale),
+              (ox + s * tx * scale, oy + 0.05, oz + tz * scale)],
+             0.013 * scale, 0.006 * scale, bone_material, parent, radial=8)
+    tube(name + "_claw",
+         [(ox + s * 0.60 * scale, oy + 0.04, oz + 0.50 * scale),
+          (ox + s * 0.66 * scale, oy + 0.02, oz + 0.62 * scale),
+          (ox + s * 0.72 * scale, oy + 0.05, oz + 0.66 * scale)],
+         0.014 * scale, 0.004 * scale, bone_material, parent, radial=8)
+
+# ------------------------------------------------------------------ face/hair
+def build_face(name, root, head_c, eye_mat, hair_mat, *, detail=2,
+               heart_iris=False, blush_strength=1.0, smile=1.0):
+    """Detailed anime face: layered eyes (sclera, gradient iris, pupil,
+    highlights, optional heart in the iris), thick upper lashes with a wing,
+    lower lashes, brows, blush with hatch lines, small nose and mouth."""
+    eye_z = head_c + 0.012
+    for side in (-1, 1):
+        ex = side * 0.047
+        ellipsoid(f"{name}_eye{side}", (ex, -0.096, eye_z),
+                  (0.0235, 0.013, 0.037), EYE_WHITE, root)
+        ellipsoid(f"{name}_iris{side}", (ex, -0.105, eye_z - 0.003),
+                  (0.0165, 0.0095, 0.029), eye_mat, root)
+        ellipsoid(f"{name}_iris_rim{side}", (ex, -0.103, eye_z + 0.020),
+                  (0.0165, 0.008, 0.012), BLACK, root)
+        ellipsoid(f"{name}_pupil{side}", (ex, -0.112, eye_z - 0.003),
+                  (0.0075, 0.005, 0.016), BLACK, root)
+        if heart_iris:
+            heart(f"{name}_iris_heart{side}", (ex, -0.117, eye_z - 0.004),
+                  0.0105, HEART_SOFT, root, depth=0.35)
+        sphere(f"{name}_highlight{side}", (ex + 0.007, -0.114, eye_z + 0.015),
+               0.0068, EYE_WHITE, root, subdiv=0)
+        sphere(f"{name}_highlight2{side}", (ex - 0.006, -0.113, eye_z - 0.016),
+               0.0038, EYE_WHITE, root, subdiv=0)
+        # thick upper lash line sweeping into a wing
+        tube(f"{name}_lash{side}",
+             [(ex - side * 0.024, -0.100, eye_z + 0.030),
+              (ex - side * 0.006, -0.107, eye_z + 0.040),
+              (ex + side * 0.016, -0.104, eye_z + 0.036),
+              (ex + side * 0.034, -0.096, eye_z + 0.044)],
+             0.0042, 0.0022, BLACK, root, radial=8, samples_per_seg=5)
+        if detail >= 2:
+            for k in range(3):  # individual lash spikes
+                lx = ex + side * (0.010 + k * 0.009)
+                tube(f"{name}_lash_spike{side}_{k}",
+                     [(lx, -0.104, eye_z + 0.036),
+                      (lx + side * 0.008, -0.102, eye_z + 0.052)],
+                     0.0024, 0.0008, BLACK, root, radial=6,
+                     samples_per_seg=2)
+            tube(f"{name}_lower_lash{side}",
+                 [(ex - side * 0.018, -0.100, eye_z - 0.032),
+                  (ex, -0.104, eye_z - 0.038),
+                  (ex + side * 0.020, -0.098, eye_z - 0.028)],
+                 0.0022, 0.0014, BLACK, root, radial=6, samples_per_seg=5)
+        tube(f"{name}_brow{side}",
+             [(ex - side * 0.026, -0.096, eye_z + 0.066),
+              (ex, -0.101, eye_z + 0.074),
+              (ex + side * 0.028, -0.094, eye_z + 0.064)],
+             0.0032, 0.0020, hair_mat, root, radial=6, samples_per_seg=5)
+        # blush: soft patch + hatch strokes (poster style)
+        ellipsoid(f"{name}_blush{side}", (side * 0.072, -0.086, eye_z - 0.048),
+                  (0.030 * blush_strength, 0.014, 0.018), BLUSH, root)
+        if detail >= 2:
+            for k in range(3):
+                tube(f"{name}_blush_line{side}_{k}",
+                     [(side * (0.052 + k * 0.013), -0.098,
+                       eye_z - 0.040 - k * 0.004),
+                      (side * (0.060 + k * 0.013), -0.096,
+                       eye_z - 0.056 - k * 0.004)],
+                     0.0016, 0.0012, BLUSH, root, radial=5,
+                     samples_per_seg=2)
+    sphere(f"{name}_nose", (0, -0.106, eye_z - 0.042), 0.0075, SKIN_SHADOW,
+           root, subdiv=0)
+    # small smiling mouth as a curved tube + lower lip
+    tube(f"{name}_mouth",
+         [(-0.020, -0.100, eye_z - 0.074),
+          (-0.008, -0.105, eye_z - 0.082 - 0.004 * smile),
+          (0.008, -0.105, eye_z - 0.082 - 0.004 * smile),
+          (0.020, -0.100, eye_z - 0.074)],
+         0.0030, 0.0030, MOUTH, root, radial=7, samples_per_seg=5)
+    ellipsoid(f"{name}_lip", (0, -0.101, eye_z - 0.088),
+              (0.013, 0.006, 0.005), BLUSH, root)
+
+
+def build_hair(name, root, head_c, hair_mat, *, length=0.62, detail=2,
+               tip_mat=None, fringe="straight", volume=1.0):
+    """Layered anime hair: scalp shell, back mass, dozens of tapered ribbon
+    strands in three layers, pointed layered fringe and face-framing locks."""
+    # scalp + back mass
+    ellipsoid(f"{name}_scalp", (0, 0.030, head_c + 0.050),
+              (0.122 * volume, 0.114, 0.140), hair_mat, root, subdiv=2)
+    back_bottom = head_c - length
+    ellipsoid(f"{name}_hair_back", (0, 0.088, (head_c + back_bottom) / 2 + 0.04),
+              (0.132 * volume, 0.062, length / 2 + 0.10), hair_mat, root,
+              subdiv=2)
+    # ahoge cowlick
+    tube(f"{name}_ahoge",
+         [(0.01, 0.0, head_c + 0.175), (0.05, -0.02, head_c + 0.26),
+          (0.11, -0.01, head_c + 0.24)],
+         0.008, 0.003, hair_mat, root, radial=8)
+
+    layers = 3 if detail >= 2 else 2
+    per_layer = 13 if detail >= 2 else 9
+    for layer in range(layers):
+        y_off = 0.055 - layer * 0.045          # back -> front layers
+        width = 0.052 - layer * 0.006
+        for i in range(per_layer):
+            f = i / (per_layer - 1)            # 0..1 across the head
+            ang = math.radians(-78 + f * 156)  # around the back/sides
+            sx = math.sin(ang) * 0.118 * volume
+            sy = math.cos(ang) * 0.075 + y_off
+            sway = math.sin(i * 2.7 + layer) * 0.018
+            strand_len = length * (0.92 + 0.14 * math.sin(i * 1.9 + layer * 2))
+            top_z = head_c + 0.13 - abs(f - 0.5) * 0.10
+            pts = [(sx * 0.82, sy - 0.01, top_z),
+                   (sx * 1.06, sy, top_z - strand_len * 0.34),
+                   (sx * 1.10 + sway, sy + 0.012, top_z - strand_len * 0.68),
+                   (sx * 1.02 + sway * 1.6, sy + 0.02, top_z - strand_len)]
+            ribbon(f"{name}_strand{layer}_{i}", pts, width, width * 0.55,
+                   hair_mat, root, thickness=0.008,
+                   twist=math.sin(i * 3.1) * 0.35)
+            if tip_mat and layer == layers - 1 and i % 2 == 0:
+                tip = pts[-1]
+                ribbon(f"{name}_tip{layer}_{i}",
+                       [(tip[0], tip[1] - 0.004, tip[2] + 0.10),
+                        (tip[0] + sway * 0.4, tip[1] - 0.004, tip[2] + 0.02),
+                        (tip[0] + sway * 0.6, tip[1] - 0.004, tip[2] - 0.045)],
+                       width * 0.62, width * 0.30, tip_mat, root,
+                       thickness=0.007)
+
+    # layered pointed fringe
+    fringe_count = 11 if detail >= 2 else 8
+    for i in range(fringe_count):
+        f = i / (fringe_count - 1)
+        x = -0.098 + f * 0.196
+        drop = 0.088 + 0.038 * math.sin(f * math.pi) \
+            - (0.028 if i % 2 else 0.0)
+        if fringe == "side":
+            drop += (f - 0.5) * 0.07
+        ribbon(f"{name}_fringe{i}",
+               [(x * 0.8, -0.062, head_c + 0.150),
+                (x, -0.096, head_c + 0.150 - drop * 0.55),
+                (x * 1.02, -0.100, head_c + 0.150 - drop)],
+               0.040, 0.026, hair_mat, root, thickness=0.008)
+    # face-framing side locks (hime cut feel)
+    for side in (-1, 1):
+        for k in range(3 if detail >= 2 else 2):
+            x = side * (0.104 + k * 0.016)
+            ribbon(f"{name}_sidelock{side}_{k}",
+                   [(x * 0.9, -0.045 - k * 0.012, head_c + 0.10),
+                    (x, -0.062 - k * 0.010, head_c - 0.14),
+                    (x * 0.98, -0.058 - k * 0.010, head_c - length * 0.62),
+                    (x * 0.94, -0.052 - k * 0.010, head_c - length * 0.88)],
+                   0.038 - k * 0.006, 0.020, hair_mat, root, thickness=0.008)
+
+
+def build_head(name, root, head_c, hair_mat, eye_mat, *, detail=2,
+               heart_iris=False, hair_length=0.62, tip_mat=None,
+               fringe="straight", volume=1.0):
+    tube(f"{name}_neck", [(0, 0, head_c - 0.24), (0, -0.005, head_c - 0.08)],
+         0.043, 0.040, SKIN, root, radial=16)
+    # anime head: cranium + tapered jaw + soft cheeks
+    ellipsoid(f"{name}_head", (0, 0, head_c), (0.117, 0.104, 0.138),
+              SKIN, root, subdiv=2, segments=40, rings=30)
+    ellipsoid(f"{name}_jaw", (0, -0.028, head_c - 0.092),
+              (0.078, 0.078, 0.082), SKIN, root, subdiv=2)
+    ellipsoid(f"{name}_chin", (0, -0.052, head_c - 0.138),
+              (0.038, 0.042, 0.038), SKIN, root, subdiv=2)
+    for side in (-1, 1):
+        ellipsoid(f"{name}_cheek{side}", (side * 0.072, -0.055, head_c - 0.055),
+                  (0.045, 0.045, 0.055), SKIN, root, subdiv=2)
+        ellipsoid(f"{name}_ear{side}", (side * 0.112, 0.012, head_c - 0.01),
+                  (0.016, 0.028, 0.040), SKIN, root)
+    build_face(name, root, head_c, eye_mat, hair_mat, detail=detail,
+               heart_iris=heart_iris)
+    build_hair(name, root, head_c, hair_mat, length=hair_length,
+               detail=detail, tip_mat=tip_mat, fringe=fringe, volume=volume)
+
+# ------------------------------------------------------------------ Yuna (poster)
+def build_yuna(pos):
+    """The protagonist, maximum detail, straight from the poster: pink dress
+    with puff sleeves and layered frills, hands pressed to her cheeks,
+    segmented pink horns, bat wings, heart tail, orbiting hearts."""
+    name = "Yuna"
     root = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(root)
     root.location = pos
-    root["personagem"] = name
-    H = 1.75 if male else 1.68          # altura total
-    hip = 0.92 if male else 0.88
-    shoulder = 1.42 if male else 1.36
-    head_c = 1.62 if male else 1.56     # centro da cabeca
-    head_r = (0.105, 0.100, 0.125)      # ~0.25m de altura de cabeca
+    head_c = 1.57
 
-    # ---- pernas proporcionais, meias 3/4, sapatos
+    # legs: skin thighs, white frill socks, pink Mary-Jane shoes
     for side in (-1, 1):
-        x = side * 0.075
-        if male:
-            capsule(f"{name}_perna{side}", (x, 0, hip), (x, 0, 0.10), 0.074,
-                    PANTS, root, radius_b=0.046)
-        else:
-            capsule(f"{name}_perna{side}", (x, 0, hip), (x, 0, 0.09), 0.068,
-                    SKIN, root, radius_b=0.040)
-            capsule(f"{name}_meia{side}", (x, 0, 0.46), (x, 0, 0.09), 0.052,
-                    SOCK, root, radius_b=0.041)
-        ellipsoid(f"{name}_sapato{side}", (x, -0.045, 0.035),
-                  (0.048, 0.105, 0.035), BLACK, root)
+        x = side * 0.078
+        tube(f"{name}_leg{side}",
+             [(x, 0, 0.94), (x * 1.05, -0.005, 0.55), (x, 0, 0.14)],
+             0.072, 0.038, SKIN, root, radial=18, bulge=0.10)
+        tube(f"{name}_sock{side}",
+             [(x, 0, 0.34), (x, 0, 0.13)], 0.047, 0.040, LACE, root,
+             radial=16)
+        frill_ring(f"{name}_sock_frill{side}", (x, 0), 0.36, 0.052, LACE,
+                   root, scallops=14, drop=0.04, ellipse_y=1.0)
+        ellipsoid(f"{name}_shoe{side}", (x, -0.052, 0.040),
+                  (0.050, 0.108, 0.040), DRESS_DEEP, root, subdiv=2)
+        torus(f"{name}_shoe_strap{side}", (x, -0.030, 0.078), 0.046, 0.009,
+              DRESS_DEEP, root, rotation=(math.radians(78), 0, 0),
+              scale=(1, 1, 0.8))
+        heart(f"{name}_shoe_heart{side}", (x, -0.085, 0.085), 0.020,
+              HEART, root)
 
-    if male:
-        # Ren: camisa branca + jaqueta marinho aberta + cinto
-        ellipsoid(f"{name}_camisa", (0, 0, 1.18), (0.150, 0.100, 0.26),
-                   BLOUSE, root)
-        for side in (-1, 1):
-            ellipsoid(f"{name}_jaqueta{side}", (side * 0.135, 0.035, 1.18),
-                      (0.070, 0.100, 0.27), NAVY, root)
-        ellipsoid(f"{name}_cinto", (0, 0, 0.95), (0.16, 0.11, 0.035),
-                   BLACK, root)
-        ellipsoid(f"{name}_ombros", (0, 0, shoulder), (0.185, 0.105, 0.085),
-                   NAVY, root)
-    else:
-        # saia plissada marinho + blusa branca + gola sailor + laco vermelho
-        skirt(f"{name}_saia", (0, 0), 0.155, 0.275, 1.06, 0.79, NAVY, root,
-              waves=18)
-        ellipsoid(f"{name}_quadril", (0, 0, 0.94), (0.155, 0.11, 0.13),
-                  NAVY, root)
-        ellipsoid(f"{name}_blusa", (0, 0, 1.20), (0.165, 0.105, 0.20),
-                  BLOUSE, root)
-        ellipsoid(f"{name}_cintura", (0, 0, 1.05), (0.135, 0.095, 0.09),
-                  BLOUSE, root)
-        # gola sailor: aba atras + tiras em V na frente + listras brancas
-        box(f"{name}_gola_costas", (0, 0.10, 1.34), (0.34, 0.16, 0.035),
-            NAVY, root, bevel=0.012, rotation=(math.radians(14), 0, 0))
-        for side in (-1, 1):
-            capsule(f"{name}_gola_v{side}", (side * 0.15, -0.055, 1.40),
-                    (0, -0.115, 1.24), 0.038, NAVY, root)
-            capsule(f"{name}_gola_listra{side}", (side * 0.15, -0.075, 1.40),
-                    (0, -0.135, 1.25), 0.011, WHITE, root)
-        # laco vermelho: nos + abas + pontas
-        sphere(f"{name}_laco_no", (0, -0.13, 1.24), 0.032, BOW_RED, root)
-        for side in (-1, 1):
-            ellipsoid(f"{name}_laco_aba{side}", (side * 0.075, -0.125, 1.25),
-                      (0.070, 0.028, 0.045), BOW_RED, root)
-            box(f"{name}_laco_ponta{side}", (side * 0.035, -0.12, 1.13),
-                (0.045, 0.018, 0.13), BOW_RED, root, bevel=0.008,
-                rotation=(0, side * math.radians(10), 0))
+    # voluminous layered skirt: three pleated tiers + lace frills
+    lathe(f"{name}_skirt_main", (0, 0),
+          [(1.08, 0.150), (0.98, 0.235), (0.86, 0.315), (0.74, 0.375)],
+          DRESS, root, segments=120, wave_count=24, wave_amp=0.035,
+          wave_z=0.012)
+    lathe(f"{name}_skirt_mid", (0, 0),
+          [(0.96, 0.225), (0.84, 0.310), (0.72, 0.385)],
+          DRESS_DEEP, root, segments=120, wave_count=24, wave_amp=0.04,
+          wave_z=0.014)
+    frill_ring(f"{name}_skirt_frill1", (0, 0), 0.76, 0.385, LACE, root,
+               scallops=28, drop=0.070)
+    frill_ring(f"{name}_skirt_frill2", (0, 0), 0.68, 0.405, DRESS, root,
+               scallops=28, drop=0.065)
+    frill_ring(f"{name}_skirt_frill3", (0, 0), 0.615, 0.415, LACE, root,
+               scallops=30, drop=0.060)
+    ellipsoid(f"{name}_hips", (0, 0, 0.98), (0.158, 0.112, 0.125),
+              DRESS, root, subdiv=2)
 
-    # ---- bracos: manga curta branca (garotas) / manga longa marinho (Ren)
+    # bodice with sweetheart neckline, lace trim, buttons and big back bow
+    lathe(f"{name}_bodice", (0, 0),
+          [(1.02, 0.148), (1.14, 0.138), (1.26, 0.158), (1.36, 0.172),
+           (1.42, 0.150)],
+          DRESS, root, segments=96, ellipse_y=0.74)
+    ellipsoid(f"{name}_chest", (0, -0.020, 1.345), (0.158, 0.098, 0.095),
+              DRESS, root, subdiv=2)
+    frill_ring(f"{name}_neckline_frill", (0, -0.005), 1.435, 0.150, LACE,
+               root, scallops=20, drop=0.045, ellipse_y=0.72)
+    torus(f"{name}_waist_ribbon", (0, 0, 1.065), 0.152, 0.026, DRESS_DEEP,
+          root, scale=(1, 0.78, 0.75))
+    bow(f"{name}_waist_bow", (0, -0.135, 1.07), 0.075, DRESS_DEEP, root)
+    bow(f"{name}_back_bow", (0, 0.150, 1.10), 0.120, DRESS_DEEP, root)
+    for i in range(3):
+        sphere(f"{name}_button{i}", (0, -0.128 + i * 0.006, 1.30 - i * 0.085),
+               0.014, HEART, root)
+    heart(f"{name}_choker_heart", (0, -0.082, 1.462), 0.026, HEART, root)
+    torus(f"{name}_choker", (0, 0, 1.462), 0.058, 0.011, DRESS_DEEP, root,
+          scale=(1, 0.9, 0.7))
+
+    # arms bent, hands pressed to cheeks (poster pose)
     for side in (-1, 1):
-        sx = side * (0.205 if male else 0.185)
-        elbow = (side * 0.235, -0.01, 1.10 if male else 1.06)
-        wrist = (side * 0.215, -0.035, 0.86 if male else 0.83)
-        capsule(f"{name}_manga{side}", (sx, 0, shoulder - 0.02), elbow,
-                0.052, NAVY if male else BLOUSE, root, radius_b=0.044)
-        if not male:  # punho marinho da manga curta
-            capsule(f"{name}_punho{side}", elbow,
-                    (elbow[0], elbow[1], elbow[2] - 0.055), 0.047, NAVY, root)
-        capsule(f"{name}_braco{side}", (sx, 0, shoulder - 0.04), wrist,
-                0.040, SKIN, root, radius_b=0.030)
-        ellipsoid(f"{name}_mao{side}", (wrist[0], wrist[1], wrist[2] - 0.055),
-                  (0.032, 0.020, 0.065), SKIN, root)
+        shoulder = (side * 0.185, 0, 1.385)
+        elbow = (side * 0.345, -0.075, 1.045)
+        wrist = (side * 0.165, -0.150, 1.375)
+        # puff sleeve: big gathered balloon + lace cuff
+        ellipsoid(f"{name}_puff_sleeve{side}",
+                  (side * 0.270, -0.030, 1.240), (0.118, 0.105, 0.145),
+                  DRESS, root, subdiv=2, rotation=(0, side * 0.5, 0))
+        for k in range(3):
+            torus(f"{name}_sleeve_gather{side}_{k}",
+                  (side * (0.225 + k * 0.045), -0.045 - k * 0.012,
+                   1.315 - k * 0.075),
+                  0.098 - k * 0.012, 0.012, DRESS_DEEP, root,
+                  rotation=(math.radians(18), side * math.radians(52), 0),
+                  scale=(1, 1, 0.85))
+        frill_ring(f"{name}_cuff{side}", (elbow[0], elbow[1]), elbow[2] + 0.035,
+                   0.068, LACE, root, scallops=14, drop=0.045, ellipse_y=1.0)
+        tube(f"{name}_upper_arm{side}", [shoulder, elbow], 0.048, 0.040,
+             SKIN, root, radial=16)
+        tube(f"{name}_forearm{side}",
+             [elbow, (side * 0.300, -0.130, 1.210), wrist],
+             0.040, 0.030, SKIN, root, radial=16, bulge=0.08)
+        # palm flattened on the cheek + curled fingers
+        ellipsoid(f"{name}_hand{side}", (side * 0.132, -0.104, 1.442),
+                  (0.038, 0.020, 0.062), SKIN, root, subdiv=2,
+                  rotation=(0.25, side * -0.35, side * 0.15))
+        for f in range(4):
+            fx = side * (0.110 + f * 0.016)
+            tube(f"{name}_finger{side}_{f}",
+                 [(fx, -0.114, 1.472),
+                  (fx + side * 0.004, -0.108, 1.518 - f * 0.006),
+                  (fx + side * 0.010, -0.096, 1.538 - f * 0.010)],
+                 0.0095, 0.0075, SKIN, root, radial=10, samples_per_seg=4)
+        tube(f"{name}_thumb{side}",
+             [(side * 0.100, -0.116, 1.415), (side * 0.084, -0.114, 1.452)],
+             0.010, 0.008, SKIN, root, radial=10, samples_per_seg=3)
 
-    # ---- pescoco e cabeca anime (menor, sem chibi)
-    capsule(f"{name}_pescoco", (0, 0, shoulder), (0, 0, head_c - 0.10),
-            0.042, SKIN, root)
-    ellipsoid(f"{name}_cabeca", (0, 0, head_c), head_r, SKIN, root)
-    ellipsoid(f"{name}_queixo", (0, -0.035, head_c - 0.085),
-              (0.070, 0.070, 0.075), SKIN, root)
+    build_head(name, root, head_c, HAIR_YUNA, EYE_RED, detail=2,
+               heart_iris=True, hair_length=0.78, tip_mat=HAIR_TIP,
+               volume=1.06)
+
+    # segmented curved pink horns with ring ridges
     for side in (-1, 1):
-        ellipsoid(f"{name}_orelha{side}", (side * 0.103, 0.01, head_c),
-                  (0.018, 0.028, 0.038), SKIN, root)
+        pts = [(side * 0.072, 0.015, head_c + 0.115),
+               (side * 0.118, 0.030, head_c + 0.225),
+               (side * 0.138, 0.052, head_c + 0.345),
+               (side * 0.128, 0.075, head_c + 0.445)]
+        tube(f"{name}_horn{side}", pts, 0.034, 0.006, HORN, root, radial=16,
+             samples_per_seg=9)
+        curve = catmull(pts, 9)
+        for k in range(2, len(curve) - 3, 4):
+            p = curve[k]
+            r = 0.034 + (0.006 - 0.034) * (k / len(curve))
+            torus(f"{name}_horn_ring{side}_{k}", tuple(p), r * 1.02, 0.0045,
+                  DRESS_DEEP, root,
+                  rotation=(math.radians(24), side * math.radians(18), 0))
+        wing(f"{name}_wing{side}", side, WING, WING_BONE, root, scale=0.88)
 
-    # ---- cabelo liso: couro cabeludo, franja reta, laterais e costas
-    ellipsoid(f"{name}_cabelo", (0, 0.028, head_c + 0.045),
-              (0.118, 0.112, 0.135), hair_mat, root)
-    # franja reta (referencia) com leve separacao central
-    ellipsoid(f"{name}_franja", (0, -0.082, head_c + 0.068),
-              (0.105, 0.038, 0.068), hair_mat, root)
-    for i in range(-2, 3):
-        ellipsoid(f"{name}_franja_ponta{i}",
-                  (i * 0.042, -0.092, head_c + 0.028 - abs(i) * 0.008),
-                  (0.026, 0.024, 0.038), hair_mat, root)
-    if long_hair:
-        # massa de cabelo atras ate os ombros/omoplatas
-        back_bottom = 1.16 if demon else 1.24
-        ellipsoid(f"{name}_cabelo_costas", (0, 0.085, (head_c + back_bottom) / 2),
-                  (0.125, 0.055, (head_c - back_bottom) / 2 + 0.08),
-                  hair_mat, root)
-        for side in (-1, 1):
-            tapered_strand(
-                f"{name}_mecha{side}",
-                [(side * 0.105, -0.01, head_c + 0.06),
-                 (side * 0.125, -0.02, head_c - 0.16),
-                 (side * 0.120, -0.015, back_bottom + 0.10),
-                 (side * 0.115, -0.01, back_bottom)],
-                0.042, 0.020, hair_mat, root)
-            if demon:  # pontas rosa discretas
-                sphere(f"{name}_ponta{side}", (side * 0.115, -0.01, back_bottom - 0.015),
-                       0.026, HAIR_PINK, root)
-            tapered_strand(
-                f"{name}_mecha_rosto{side}",
-                [(side * 0.095, -0.065, head_c + 0.05),
-                 (side * 0.105, -0.07, head_c - 0.12),
-                 (side * 0.10, -0.065, head_c - 0.24)],
-                0.026, 0.013, hair_mat, root)
-    else:
-        # Ren: cabelo arrumado, franja lateral, sem espetos caricatura
-        ellipsoid(f"{name}_cabelo_topo", (0.01, -0.01, head_c + 0.085),
-                  (0.115, 0.105, 0.085), hair_mat, root)
-        for i in range(-2, 3):
-            ellipsoid(f"{name}_franja_lat{i}",
-                      (i * 0.042 + 0.015, -0.085, head_c + 0.065 - abs(i) * 0.008),
-                      (0.045, 0.028, 0.055), hair_mat, root)
-        for side in (-1, 1):
-            ellipsoid(f"{name}_costeleta{side}", (side * 0.105, -0.01, head_c - 0.03),
-                      (0.022, 0.045, 0.07), hair_mat, root)
+    # heart-tipped demon tail curling around the skirt
+    tube(f"{name}_tail",
+         [(0.06, 0.11, 0.96), (0.38, 0.20, 0.82), (0.52, 0.05, 0.98),
+          (0.50, -0.12, 1.16)],
+         0.019, 0.013, WING_BONE, root, radial=12)
+    heart(f"{name}_tail_heart", (0.50, -0.14, 1.24), 0.058, HEART, root,
+          rotation=(0, 0, -0.3))
 
-    # ---- rosto anime: olhos grandes mas proporcionais
-    eye_z = head_c + 0.005
-    for side in (-1, 1):
-        ex = side * 0.043
-        ellipsoid(f"{name}_olho{side}", (ex, -0.094, eye_z),
-                  (0.021, 0.012, 0.034), EYE_WHITE, root)
-        ellipsoid(f"{name}_iris{side}", (ex, -0.102, eye_z - 0.002),
-                  (0.015, 0.009, 0.026), eye_mat, root)
-        ellipsoid(f"{name}_pupila{side}", (ex, -0.108, eye_z - 0.002),
-                  (0.007, 0.005, 0.014), BLACK, root)
-        sphere(f"{name}_brilho{side}", (ex + 0.006, -0.110, eye_z + 0.013),
-               0.006, EYE_WHITE, root, subdiv=0)
-        capsule(f"{name}_cilio{side}", (ex + side * 0.022, -0.092, eye_z + 0.032),
-                (ex - side * 0.020, -0.096, eye_z + 0.038), 0.005, BLACK, root)
-        capsule(f"{name}_sobrancelha{side}",
-                (ex + side * 0.024, -0.090, eye_z + 0.062),
-                (ex - side * 0.022, -0.094, eye_z + 0.066), 0.004,
-                hair_mat, root)
-        ellipsoid(f"{name}_blush{side}", (side * 0.068, -0.082, eye_z - 0.045),
-                  (0.026, 0.013, 0.016), BLUSH, root)
-    sphere(f"{name}_nariz", (0, -0.103, eye_z - 0.038), 0.008, BLUSH, root,
-           subdiv=0)
-    ellipsoid(f"{name}_boca", (0, -0.098, eye_z - 0.072),
-              (0.018, 0.009, 0.009), MOUTH, root)
-
-    if demon:
-        for side in (-1, 1):
-            tapered_strand(
-                f"{name}_chifre{side}",
-                [(side * 0.070, 0.01, head_c + 0.11),
-                 (side * 0.125, 0.035, head_c + 0.24),
-                 (side * 0.155, 0.06, head_c + 0.37)],
-                0.030, 0.007, HORN, root)
-            wing(f"{name}_asa{side}", side, WING, root)
-        tapered_strand(
-            f"{name}_rabo",
-            [(0.07, 0.10, 0.92), (0.34, 0.24, 0.78), (0.48, 0.22, 1.04)],
-            0.020, 0.014, WING, root)
-        heart(f"{name}_rabo_coracao", (0.50, 0.22, 1.12), 0.055, HEART, root)
-        for i in range(5):
-            a = i * 1.256
-            heart(f"{name}_coracao{i}",
-                  (math.cos(a) * 0.55, math.sin(a) * 0.28 - 0.05,
-                   1.72 + math.sin(i * 1.7) * 0.09),
-                  0.055, HEART, root, rotation_z=a * 0.3)
+    # orbiting hearts, two rings
+    for i in range(7):
+        a = i * (2 * math.pi / 7)
+        heart(f"{name}_orbit_heart{i}",
+              (math.cos(a) * 0.58, math.sin(a) * 0.30 - 0.06,
+               1.86 + math.sin(i * 1.7) * 0.10),
+              0.052, HEART if i % 2 else HEART_SOFT, root,
+              rotation=(0.2, a * 0.4, a * 0.3))
+    for i in range(5):
+        a = i * (2 * math.pi / 5) + 0.5
+        heart(f"{name}_orbit_heart_small{i}",
+              (math.cos(a) * 0.46, math.sin(a) * 0.24 - 0.04,
+               1.30 + math.cos(i * 2.1) * 0.08),
+              0.034, HEART_SOFT, root, rotation=(0, a * 0.5, 0.2))
     return root
 
-yuna  = build_character("Yuna",  (-0.85, 0.0, 0), HAIR_YUNA, NAVY,
-                        EYE_RED, demon=True)
-ren   = build_character("Ren",   ( 0.90, 0.30, 0), HAIR_REN, NAVY,
-                        EYE_BLUE, male=True, long_hair=False)
-rival = build_character("Rival", ( 2.05, 0.85, 0), HAIR_RIVAL, NAVY,
-                        EYE_BROWN)
-rival2 = build_character("Rival2", (-2.10, 0.90, 0), HAIR_RIVAL2, NAVY,
-                         EYE_BROWN)
 
-# ---------------------------------------------------------------- cenario
-# Patio de pedra clara (referencia) com grama nas laterais
-bpy.ops.mesh.primitive_plane_add(size=70, location=(0, 8, -0.02))
+# ------------------------------------------------------------------ others
+def build_sailor_girl(name, pos, hair_mat, eye_mat, *, hair_length=0.55,
+                      fringe="straight", bow_mat=BOW_RED):
+    root = bpy.data.objects.new(name, None)
+    bpy.context.collection.objects.link(root)
+    root.location = pos
+    head_c = 1.56
+    for side in (-1, 1):
+        x = side * 0.075
+        tube(f"{name}_leg{side}", [(x, 0, 0.92), (x, 0, 0.12)],
+             0.068, 0.038, SKIN, root, radial=16, bulge=0.08)
+        tube(f"{name}_sock{side}", [(x, 0, 0.47), (x, 0, 0.12)],
+             0.052, 0.040, SOCK, root, radial=14)
+        ellipsoid(f"{name}_shoe{side}", (x, -0.048, 0.038),
+                  (0.048, 0.104, 0.038), SHOE, root, subdiv=2)
+    # pleated navy skirt, two tiers
+    lathe(f"{name}_skirt", (0, 0),
+          [(1.07, 0.152), (0.95, 0.225), (0.82, 0.295), (0.76, 0.325)],
+          NAVY, root, segments=108, wave_count=22, wave_amp=0.04,
+          wave_z=0.012)
+    frill_ring(f"{name}_skirt_hem", (0, 0), 0.78, 0.325, WHITE, root,
+               scallops=24, drop=0.045)
+    ellipsoid(f"{name}_hips", (0, 0, 0.96), (0.152, 0.110, 0.120),
+              NAVY, root, subdiv=2)
+    lathe(f"{name}_blouse", (0, 0),
+          [(1.03, 0.146), (1.16, 0.140), (1.28, 0.160), (1.38, 0.166),
+           (1.43, 0.145)],
+          BLOUSE, root, segments=84, ellipse_y=0.74)
+    ellipsoid(f"{name}_chest", (0, -0.018, 1.335), (0.152, 0.094, 0.090),
+              BLOUSE, root, subdiv=2)
+    # sailor collar: back flap + V strips + white stripes
+    box(f"{name}_collar_back", (0, 0.105, 1.355), (0.35, 0.17, 0.032),
+        NAVY, root, bevel=0.014, rotation=(math.radians(14), 0, 0))
+    box(f"{name}_collar_stripe", (0, 0.115, 1.315), (0.35, 0.17, 0.012),
+        WHITE, root, bevel=0.006, rotation=(math.radians(14), 0, 0))
+    for side in (-1, 1):
+        tube(f"{name}_collar_v{side}",
+             [(side * 0.155, -0.052, 1.415), (side * 0.070, -0.098, 1.325),
+              (0, -0.118, 1.255)],
+             0.040, 0.036, NAVY, root, radial=12)
+        tube(f"{name}_collar_v_stripe{side}",
+             [(side * 0.155, -0.082, 1.405), (side * 0.070, -0.126, 1.320),
+              (0, -0.144, 1.252)],
+             0.010, 0.010, WHITE, root, radial=8)
+    bow(f"{name}_bow", (0, -0.138, 1.245), 0.062, bow_mat, root)
+    # arms: puff short sleeves, one hand waving / holding skirt
+    for side in (-1, 1):
+        shoulder = (side * 0.180, 0, 1.375)
+        elbow = (side * 0.245, -0.020, 1.075)
+        wrist = (side * 0.225, -0.055, 0.845)
+        ellipsoid(f"{name}_sleeve{side}", (side * 0.215, -0.008, 1.250),
+                  (0.082, 0.075, 0.105), BLOUSE, root, subdiv=2,
+                  rotation=(0, side * 0.45, 0))
+        frill_ring(f"{name}_cuff{side}", (elbow[0], elbow[1]), elbow[2] + 0.03,
+                   0.056, NAVY, root, scallops=14, drop=0.04, ellipse_y=1.0)
+        tube(f"{name}_arm{side}", [shoulder, elbow, wrist], 0.044, 0.029,
+             SKIN, root, radial=14)
+        ellipsoid(f"{name}_hand{side}", (wrist[0], wrist[1], wrist[2] - 0.055),
+                  (0.032, 0.020, 0.062), SKIN, root, subdiv=2)
+    build_head(name, root, head_c, hair_mat, eye_mat, detail=1,
+               hair_length=hair_length, fringe=fringe)
+    return root
+
+
+def build_ren(pos):
+    name = "Ren"
+    root = bpy.data.objects.new(name, None)
+    bpy.context.collection.objects.link(root)
+    root.location = pos
+    head_c = 1.63
+    for side in (-1, 1):
+        x = side * 0.082
+        tube(f"{name}_leg{side}", [(x, 0, 0.96), (x, 0, 0.12)],
+             0.076, 0.046, NAVY, root, radial=16, bulge=0.06)
+        ellipsoid(f"{name}_shoe{side}", (x, -0.052, 0.040),
+                  (0.052, 0.112, 0.040), SHOE, root, subdiv=2)
+    lathe(f"{name}_shirt", (0, 0),
+          [(0.98, 0.158), (1.14, 0.150), (1.30, 0.168), (1.44, 0.172),
+           (1.50, 0.150)],
+          BLOUSE, root, segments=84, ellipse_y=0.74)
+    ellipsoid(f"{name}_shoulders", (0, 0, 1.455), (0.190, 0.108, 0.088),
+              NAVY, root, subdiv=2)
+    for side in (-1, 1):  # open jacket panels + lapels
+        ellipsoid(f"{name}_jacket{side}", (side * 0.138, 0.030, 1.22),
+                  (0.072, 0.102, 0.275), NAVY, root, subdiv=2)
+        tube(f"{name}_lapel{side}",
+             [(side * 0.085, -0.085, 1.475), (side * 0.120, -0.095, 1.30),
+              (side * 0.115, -0.085, 1.10)],
+             0.034, 0.028, NAVY, root, radial=10)
+    torus(f"{name}_belt", (0, 0, 0.985), 0.160, 0.024, BLACK, root,
+          scale=(1, 0.78, 0.8))
+    box(f"{name}_buckle", (0, -0.128, 0.985), (0.055, 0.018, 0.038),
+        HEART, root, bevel=0.006)
+    bow(f"{name}_ribbon", (0, -0.122, 1.435), 0.045, BOW_RED, root)
+    for side in (-1, 1):
+        shoulder = (side * 0.200, 0, 1.44)
+        elbow = (side * 0.252, -0.015, 1.14)
+        wrist = (side * 0.232, -0.045, 0.895)
+        tube(f"{name}_sleeve{side}", [shoulder, elbow], 0.058, 0.047,
+             NAVY, root, radial=14)
+        tube(f"{name}_arm{side}", [elbow, wrist], 0.041, 0.030,
+             SKIN, root, radial=14)
+        ellipsoid(f"{name}_hand{side}", (wrist[0], wrist[1], wrist[2] - 0.058),
+                  (0.034, 0.021, 0.066), SKIN, root, subdiv=2)
+    # shorter layered hair, side fringe
+    tube(f"{name}_neck", [(0, 0, head_c - 0.24), (0, -0.005, head_c - 0.08)],
+         0.045, 0.042, SKIN, root, radial=16)
+    ellipsoid(f"{name}_head", (0, 0, head_c), (0.114, 0.102, 0.136),
+              SKIN, root, subdiv=2, segments=40, rings=30)
+    ellipsoid(f"{name}_jaw", (0, -0.026, head_c - 0.090),
+              (0.076, 0.076, 0.080), SKIN, root, subdiv=2)
+    for side in (-1, 1):
+        ellipsoid(f"{name}_ear{side}", (side * 0.109, 0.012, head_c - 0.01),
+                  (0.016, 0.028, 0.040), SKIN, root)
+    build_face(name, root, head_c, EYE_BLUE, HAIR_REN, detail=1,
+               blush_strength=0.7, smile=0.8)
+    build_hair(name, root, head_c, HAIR_REN, length=0.20, detail=1,
+               fringe="side", volume=1.02)
+    heart(f"{name}_heart", (0.30, -0.16, 1.78), 0.040, HEART_SOFT, root,
+          rotation=(0, 0, 0.25))
+    return root
+
+# ------------------------------------------------------------------ cast
+yuna = build_yuna((-0.62, -1.05, 0))
+ren = build_ren((1.05, 0.95, 0))
+rival = build_sailor_girl("Rival", (1.72, 1.75, 0), HAIR_BROWN, EYE_BROWN,
+                          hair_length=0.58)
+rival2 = build_sailor_girl("Rival2", (-1.62, 2.15, 0), HAIR_PINK, EYE_GREEN,
+                           hair_length=0.66, fringe="side",
+                           bow_mat=DRESS_DEEP)
+
+# ------------------------------------------------------------------ scenery
+bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 10, -0.03))
 ground = bpy.context.active_object
-ground.name = "Grama"
+ground.name = "Grass"
 finish(ground, GRASS, smooth=False)
-box("PatioPedra", (0, 1.2, 0.0), (11.5, 13.0, 0.04), STONE, bevel=0.01)
-# juntas das placas de pedra
-for i in range(-5, 6):
-    box(f"JuntaX{i}", (i * 1.05, 1.2, 0.021), (0.025, 13.0, 0.004), STONE_D,
+box("Courtyard", (0, 1.6, 0.0), (12.5, 14.5, 0.045), STONE, bevel=0.01)
+for i in range(-6, 7):
+    box(f"JointX{i}", (i * 1.05, 1.6, 0.024), (0.028, 14.5, 0.005), STONE_D,
         bevel=0.0)
-for j in range(-6, 8):
-    box(f"JuntaY{j}", (0, j * 1.05, 0.021), (11.5, 0.025, 0.004), STONE_D,
+for j in range(-7, 9):
+    box(f"JointY{j}", (0, j * 1.05, 0.024), (12.5, 0.028, 0.005), STONE_D,
         bevel=0.0)
-# canteiros com arbustos floridos nas laterais
+# wet-sheen reflection strip down the courtyard (poster ground glow)
+box("CourtyardGlow", (0.3, 0.8, 0.026), (3.4, 11.0, 0.004),
+    mat("WetStone", (0.86, 0.66, 0.68), 0.16, coat=1.0), bevel=0.0)
+
 for side in (-1, 1):
-    box(f"Canteiro{side}", (side * 4.6, 2.6, 0.14), (1.7, 4.6, 0.28),
+    box(f"Planter{side}", (side * 4.9, 3.0, 0.15), (1.8, 5.0, 0.30),
         STONE_D, bevel=0.03)
-    for i in range(7):
+    for i in range(8):
         bpy.ops.mesh.primitive_ico_sphere_add(
-            subdivisions=2, radius=random.uniform(0.30, 0.44),
-            location=(side * 4.6 + random.uniform(-0.4, 0.4),
-                      0.8 + i * 0.62, 0.48))
+            subdivisions=2, radius=random.uniform(0.32, 0.46),
+            location=(side * 4.9 + random.uniform(-0.42, 0.42),
+                      1.0 + i * 0.60, 0.52))
         bush = bpy.context.active_object
-        bush.name = f"Arbusto{side}_{i}"
+        bush.name = f"Bush{side}_{i}"
         finish(bush, GRASS, subdiv=1)
-        for k in range(5):
-            sphere(f"Flor{side}_{i}_{k}",
-                   (side * 4.6 + random.uniform(-0.55, 0.55),
-                    0.8 + i * 0.62 + random.uniform(-0.3, 0.3),
-                    random.uniform(0.55, 0.85)),
-                   0.045, SAKURA if k % 2 else HEART, subdiv=0)
+        for k in range(6):
+            sphere(f"BushFlower{side}_{i}_{k}",
+                   (side * 4.9 + random.uniform(-0.58, 0.58),
+                    1.0 + i * 0.60 + random.uniform(-0.32, 0.32),
+                    random.uniform(0.58, 0.90)),
+                   0.048, SAKURA if k % 2 else HEART_SOFT, subdiv=0)
 
-# fonte central atras dos personagens (referencia)
-FOUNTAIN_Y = 3.1
+# fountain behind the cast
+FY = 3.55
+lathe("FountainBasin", (0.55, FY),
+      [(0.02, 1.62), (0.30, 1.66), (0.46, 1.58), (0.52, 1.66)],
+      STONE_D, segments=72, ellipse_y=1.0)
+torus("FountainRim", (0.55, FY, 0.52), 1.60, 0.085, STONE)
 bpy.ops.mesh.primitive_cylinder_add(
-    vertices=36, radius=1.55, depth=0.42, location=(0, FOUNTAIN_Y, 0.21))
-basin = bpy.context.active_object
-basin.name = "FonteBacia"
-finish(basin, STONE_D)
-bpy.ops.mesh.primitive_torus_add(
-    major_radius=1.55, minor_radius=0.09, major_segments=36, minor_segments=10,
-    location=(0, FOUNTAIN_Y, 0.44))
-rim = bpy.context.active_object
-rim.name = "FonteBorda"
-finish(rim, STONE)
+    vertices=48, radius=1.48, depth=0.05, location=(0.55, FY, 0.46))
+finish(bpy.context.active_object, WATER)
+bpy.context.active_object.name = "FountainWater"
+tube("FountainPillar", [(0.55, FY, 0.42), (0.55, FY, 1.30)], 0.15, 0.11,
+     STONE, radial=20)
+lathe("FountainUpperBasin", (0.55, FY),
+      [(1.24, 0.30), (1.34, 0.62), (1.42, 0.68)], STONE, segments=56,
+      ellipse_y=1.0)
 bpy.ops.mesh.primitive_cylinder_add(
-    vertices=36, radius=1.42, depth=0.05, location=(0, FOUNTAIN_Y, 0.40))
-water = bpy.context.active_object
-water.name = "FonteAgua"
-finish(water, WATER)
-capsule("FontePilar", (0, FOUNTAIN_Y, 0.40), (0, FOUNTAIN_Y, 1.25), 0.13,
-        STONE)
-bpy.ops.mesh.primitive_cylinder_add(
-    vertices=28, radius=0.62, depth=0.16, location=(0, FOUNTAIN_Y, 1.28))
-upper = bpy.context.active_object
-upper.name = "FonteBaciaSuperior"
-finish(upper, STONE)
-bpy.ops.mesh.primitive_cylinder_add(
-    vertices=28, radius=0.52, depth=0.04, location=(0, FOUNTAIN_Y, 1.37))
-upper_water = bpy.context.active_object
-upper_water.name = "FonteAguaSuperior"
-finish(upper_water, WATER)
-sphere("FonteTopo", (0, FOUNTAIN_Y, 1.55), 0.13, STONE)
-for i in range(10):  # jatos de agua caindo
-    a = i * 0.6283
-    tapered_strand(
-        f"FonteJato{i}",
-        [(math.cos(a) * 0.18, FOUNTAIN_Y + math.sin(a) * 0.18, 1.52),
-         (math.cos(a) * 0.55, FOUNTAIN_Y + math.sin(a) * 0.55, 1.34),
-         (math.cos(a) * 0.78, FOUNTAIN_Y + math.sin(a) * 0.78, 0.95),
-         (math.cos(a) * 0.85, FOUNTAIN_Y + math.sin(a) * 0.85, 0.45)],
-        0.020, 0.012, WATER)
+    vertices=40, radius=0.55, depth=0.04, location=(0.55, FY, 1.42))
+finish(bpy.context.active_object, WATER)
+bpy.context.active_object.name = "FountainUpperWater"
+sphere("FountainTop", (0.55, FY, 1.62), 0.135, STONE, subdiv=2)
+heart("FountainHeart", (0.55, FY - 0.10, 1.86), 0.13, HEART)
+for i in range(14):
+    a = i * (2 * math.pi / 14)
+    tube(f"FountainJet{i}",
+         [(0.55 + math.cos(a) * 0.16, FY + math.sin(a) * 0.16, 1.60),
+          (0.55 + math.cos(a) * 0.55, FY + math.sin(a) * 0.55, 1.42),
+          (0.55 + math.cos(a) * 0.82, FY + math.sin(a) * 0.82, 0.98),
+          (0.55 + math.cos(a) * 0.90, FY + math.sin(a) * 0.90, 0.50)],
+         0.020, 0.011, WATER, radial=8)
 
-# academia ao fundo
-box("Academia", (0, 9.2, 2.6), (16.0, 2.4, 5.2), WALL, bevel=0.04)
-roof_verts = [(-8.5, 7.7, 5.2), (8.5, 7.7, 5.2), (8.5, 10.7, 5.2),
-              (-8.5, 10.7, 5.2), (-8.5, 9.2, 6.5), (8.5, 9.2, 6.5)]
-roof_faces = [(0, 1, 5, 4), (3, 2, 5, 4), (0, 4, 3), (1, 2, 5),
-              (0, 3, 2, 1)]
-custom_mesh("Telhado", roof_verts, roof_faces, ROOF, smooth=False)
-box("Porta", (0, 7.95, 1.15), (1.7, 0.16, 2.3), DOOR, bevel=0.02)
-box("Placa", (0, 7.92, 4.45), (3.8, 0.12, 0.65), SIGN, bevel=0.03)
-heart("PlacaCoracao", (0, 7.82, 4.45), 0.24, HEART)
+# school building, sunset-lit windows
+box("School", (0, 10.2, 2.7), (17.0, 2.6, 5.4), WALL, bevel=0.04)
+roof_verts = [(-9.0, 8.6, 5.4), (9.0, 8.6, 5.4), (9.0, 11.8, 5.4),
+              (-9.0, 11.8, 5.4), (-9.0, 10.2, 6.8), (9.0, 10.2, 6.8)]
+roof_faces = [(0, 1, 5, 4), (3, 2, 5, 4), (0, 4, 3), (1, 2, 5), (0, 3, 2, 1)]
+custom_mesh("SchoolRoof", roof_verts, roof_faces, ROOF, smooth=False)
+box("SchoolDoor", (0.55, 8.85, 1.20), (1.8, 0.18, 2.4), DOOR, bevel=0.02)
+box("SchoolSign", (0.55, 8.82, 4.62), (4.2, 0.14, 0.70), SIGN, bevel=0.03)
+heart("SchoolSignHeart", (0.55, 8.70, 4.62), 0.26, HEART)
 for row in range(3):
     for col in range(9):
         x = -6.4 + col * 1.6
-        z = 1.35 + row * 1.45
+        z = 1.45 + row * 1.50
         if row == 0 and col == 4:
             continue
-        lit = (row * 9 + col) % 4 == 0
-        box(f"Moldura_{row}_{col}", (x, 7.98, z), (1.06, 0.06, 0.98),
+        lit = (row * 9 + col) % 3 != 0
+        box(f"WindowFrame_{row}_{col}", (x, 8.88, z), (1.10, 0.07, 1.02),
             WHITE, bevel=0.01)
-        box(f"Janela_{row}_{col}", (x, 7.94, z), (0.94, 0.08, 0.86),
+        box(f"Window_{row}_{col}", (x, 8.84, z), (0.98, 0.09, 0.90),
             WINDOW_LIT if lit else WINDOW_DARK, bevel=0.015)
+        box(f"WindowBarV_{row}_{col}", (x, 8.80, z), (0.045, 0.05, 0.90),
+            WHITE, bevel=0.0)
+        box(f"WindowBarH_{row}_{col}", (x, 8.80, z), (0.98, 0.05, 0.045),
+            WHITE, bevel=0.0)
 
-# sakuras grandes dos lados (sombras de petalas no patio)
-def sakura(name, x, y, scale=1.0):
-    capsule(name + "_tronco", (x, y, 0), (x + 0.25 * scale, y, 2.9 * scale),
-            0.24 * scale, WOOD, radius_b=0.16 * scale)
-    for i, (dx, dy, dz) in enumerate([(-1.1, 0, 3.6), (1.1, 0.2, 3.7),
-                                      (0, -0.6, 4.0), (-0.4, 0.7, 3.9)]):
-        capsule(f"{name}_galho{i}", (x + 0.25 * scale, y, 2.7 * scale),
-                (x + dx * scale, y + dy * scale, dz * scale),
-                0.10 * scale, WOOD, radius_b=0.05 * scale)
-    blobs = [(0, 0, 4.4, 1.9), (-1.35, 0.1, 3.8, 1.3), (1.35, -0.1, 3.9, 1.35),
-             (-0.6, -0.8, 4.1, 1.15), (0.7, 0.7, 4.25, 1.15),
-             (0, -0.2, 5.1, 1.25)]
-    for i, (dx, dy, dz, r) in enumerate(blobs):
+
+def sakura(name, x, y, scale=1.0, blossoms=90):
+    """Sakura tree: gnarled trunk, branches, and a canopy of many small
+    blossom clusters instead of a few big blobs."""
+    tube(name + "_trunk",
+         [(x, y, -0.05), (x + 0.18 * scale, y, 1.5 * scale),
+          (x + 0.30 * scale, y, 2.9 * scale)],
+         0.27 * scale, 0.15 * scale, WOOD, radial=14)
+    tips = []
+    for i, (dx, dy, dz) in enumerate([(-1.5, 0.1, 3.9), (1.5, 0.2, 4.0),
+                                      (-0.7, -0.8, 4.4), (0.8, -0.7, 4.5),
+                                      (0.1, 0.6, 4.9), (-1.1, 0.7, 4.4),
+                                      (1.2, 0.8, 4.6)]):
+        tip = (x + dx * scale, y + dy * scale, dz * scale)
+        tips.append(tip)
+        tube(f"{name}_branch{i}",
+             [(x + 0.28 * scale, y, 2.7 * scale),
+              (x + dx * 0.55 * scale, y + dy * 0.5 * scale,
+               (2.7 + dz) / 2 * scale),
+              tip],
+             0.10 * scale, 0.035 * scale, WOOD, radial=10)
+    canopy_mats = [SAKURA, SAKURA2, SAKURA_DEEP, SAKURA2]
+    for i in range(blossoms):
+        cx, cy, cz = random.choice(tips)
+        r = random.uniform(0.20, 0.42) * scale
         bpy.ops.mesh.primitive_ico_sphere_add(
-            subdivisions=3, radius=r * scale,
-            location=(x + dx * scale, y + dy * scale, dz * scale))
+            subdivisions=2, radius=r,
+            location=(cx + random.gauss(0, 0.55 * scale),
+                      cy + random.gauss(0, 0.42 * scale),
+                      cz + random.gauss(0, 0.38 * scale)))
         blob = bpy.context.active_object
-        blob.name = f"{name}_copa{i}"
+        blob.name = f"{name}_blossom{i}"
+        blob.scale = (1.0, 0.85, 0.72)
         for v in blob.data.vertices:
-            n = v.co.normalized()
-            v.co += n * random.uniform(-0.10, 0.10) * r * scale
-        finish(blob, SAKURA if i % 2 == 0 else SAKURA2, subdiv=1)
+            v.co += v.co.normalized() * random.uniform(-0.05, 0.05) * scale
+        finish(blob, random.choice(canopy_mats), subdiv=1)
 
-sakura("SakuraEsq", -5.6, 2.4, 1.05)
-sakura("SakuraDir", 5.6, 2.4, 1.05)
-sakura("SakuraFundoEsq", -7.6, 6.4, 0.85)
-sakura("SakuraFundoDir", 7.6, 6.4, 0.85)
 
-# petalas caindo + petalas no chao (referencia)
-for i in range(70):
+sakura("SakuraLeft", -4.9, 1.9, 1.12, blossoms=110)
+sakura("SakuraRight", 5.1, 2.0, 1.12, blossoms=110)
+sakura("SakuraBackLeft", -7.4, 6.6, 0.9, blossoms=60)
+sakura("SakuraBackRight", 7.6, 6.6, 0.9, blossoms=60)
+# foreground framing branches with blossoms (poster corners)
+for side in (-1, 1):
+    tube(f"FrameBranch{side}",
+         [(side * 3.6, -2.6, 3.6), (side * 2.5, -2.4, 3.25),
+          (side * 1.6, -2.3, 3.05)],
+         0.075, 0.032, WOOD, radial=10)
+    for i in range(26):
+        t = random.random()
+        bpy.ops.mesh.primitive_ico_sphere_add(
+            subdivisions=2, radius=random.uniform(0.13, 0.26),
+            location=(side * (3.5 - t * 1.9) + random.gauss(0, 0.22),
+                      -2.55 + random.gauss(0, 0.18),
+                      3.55 - t * 0.5 + random.gauss(0, 0.20)))
+        blob = bpy.context.active_object
+        blob.name = f"FrameBlossom{side}_{i}"
+        blob.scale = (1.0, 0.8, 0.7)
+        finish(blob, random.choice([SAKURA, SAKURA2, SAKURA_DEEP]), subdiv=1)
+
+# falling petals, ground petals, floating hearts, sparkles
+for i in range(130):
     bpy.ops.mesh.primitive_plane_add(
-        size=random.uniform(0.04, 0.09),
-        location=(random.uniform(-6.5, 6.5), random.uniform(-3.5, 4.5),
-                  random.uniform(0.3, 4.6)))
+        size=random.uniform(0.045, 0.10),
+        location=(random.uniform(-6.5, 6.5), random.uniform(-3.6, 5.0),
+                  random.uniform(0.25, 4.4)))
     petal = bpy.context.active_object
-    petal.name = f"Petala{i}"
+    petal.name = f"Petal{i}"
     petal.rotation_euler = (random.uniform(0, 3), random.uniform(0, 3),
                             random.uniform(0, 3))
-    finish(petal, SAKURA2, smooth=False)
-for i in range(90):
+    petal.scale = (1.0, 0.62, 1.0)
+    finish(petal, PETAL if i % 3 else SAKURA2, smooth=False)
+for i in range(150):
     bpy.ops.mesh.primitive_plane_add(
-        size=random.uniform(0.04, 0.085),
-        location=(random.uniform(-5.4, 5.4), random.uniform(-4.2, 4.6), 0.026))
+        size=random.uniform(0.045, 0.095),
+        location=(random.uniform(-5.8, 5.8), random.uniform(-4.4, 5.2),
+                  0.030))
     petal = bpy.context.active_object
-    petal.name = f"PetalaChao{i}"
+    petal.name = f"GroundPetal{i}"
     petal.rotation_euler = (0, 0, random.uniform(0, 3.14))
+    petal.scale = (1.0, 0.62, 1.0)
     finish(petal, SAKURA if i % 3 else SAKURA2, smooth=False)
+for i in range(10):
+    heart(f"FloatingHeart{i}",
+          (random.uniform(-3.6, 3.8), random.uniform(-1.6, 2.6),
+           random.uniform(1.5, 3.1)),
+          random.uniform(0.05, 0.11), HEART if i % 2 else HEART_SOFT,
+          rotation=(random.uniform(-0.3, 0.3), random.uniform(-0.5, 0.5),
+                    random.uniform(-0.4, 0.4)))
+SPARKLE = mat("Sparkle", (1.0, 0.85, 0.92), 0.3,
+              emission=(1.0, 0.65, 0.85), emission_strength=2.2)
+for i in range(46):
+    sphere(f"Sparkle{i}",
+           (random.uniform(-4.2, 4.2), random.uniform(-2.4, 3.2),
+            random.uniform(0.5, 3.4)),
+           random.uniform(0.008, 0.020), SPARKLE, subdiv=0)
 
-# ---------------------------------------------------------------- luz/camera
-world = bpy.data.worlds.new("CeuManha")
+# ------------------------------------------------------------------ light/camera
+world = bpy.data.worlds.new("SunsetSky")
 bpy.context.scene.world = world
 world.use_nodes = True
-bg = world.node_tree.nodes["Background"]
-bg.inputs[0].default_value = (0.72, 0.82, 1.0, 1.0)
-bg.inputs[1].default_value = 0.65
+wnt = world.node_tree
+bg = wnt.nodes["Background"]
+bg.inputs[1].default_value = 0.85
+wtex = wnt.nodes.new("ShaderNodeTexCoord")
+wsep = wnt.nodes.new("ShaderNodeSeparateXYZ")
+wramp = wnt.nodes.new("ShaderNodeValToRGB")
+wramp.color_ramp.elements[0].position = 0.42
+wramp.color_ramp.elements[0].color = (0.98, 0.42, 0.55, 1.0)   # horizon pink
+wramp.color_ramp.elements[1].position = 0.72
+wramp.color_ramp.elements[1].color = (0.30, 0.16, 0.52, 1.0)   # violet sky
+mid = wramp.color_ramp.elements.new(0.55)
+mid.color = (1.0, 0.62, 0.48, 1.0)                              # sunset orange
+wnt.links.new(wtex.outputs["Generated"], wsep.inputs["Vector"])
+wnt.links.new(wsep.outputs["Z"], wramp.inputs["Fac"])
+wnt.links.new(wramp.outputs["Color"], bg.inputs[0])
+
 
 def add_light(name, loc, energy, color, type_="SUN", rotation=(0, 0, 0),
               size=4.0):
@@ -620,7 +1169,7 @@ def add_light(name, loc, energy, color, type_="SUN", rotation=(0, 0, 0),
     data.energy = energy
     data.color = color
     if type_ == "SUN":
-        data.angle = 0.06
+        data.angle = 0.045
     if type_ == "AREA":
         data.shape = "DISK"
         data.size = size
@@ -630,46 +1179,61 @@ def add_light(name, loc, energy, color, type_="SUN", rotation=(0, 0, 0),
     obj.rotation_euler = rotation
     return obj
 
-add_light("Sol", (-7, -3, 10), 3.8, (1.0, 0.88, 0.72),
-          rotation=(math.radians(48), 0, math.radians(-42)))
-add_light("Preenchimento", (4, -7, 5), 200, (0.75, 0.82, 1.0),
-          type_="AREA", rotation=(math.radians(65), 0, math.radians(18)))
-add_light("BrilhoRosa", (-3, 3, 3.5), 120, (1.0, 0.45, 0.65),
-          type_="AREA", rotation=(math.radians(80), 0, math.radians(160)))
+
+# low warm sun from back-right, pink rim, soft frontal fill for Yuna's face
+add_light("SunsetSun", (8, 7, 6), 4.2, (1.0, 0.62, 0.45),
+          rotation=(math.radians(58), 0, math.radians(128)))
+add_light("PinkRim", (-4.5, 2.5, 3.6), 380, (1.0, 0.38, 0.62),
+          type_="AREA", rotation=(math.radians(78), 0, math.radians(150)),
+          size=5.0)
+add_light("FaceFill", (-1.6, -5.5, 2.6), 150, (1.0, 0.82, 0.82),
+          type_="AREA", rotation=(math.radians(72), 0, math.radians(-12)),
+          size=4.0)
+add_light("CoolFill", (5, -6, 4), 90, (0.72, 0.78, 1.0),
+          type_="AREA", rotation=(math.radians(66), 0, math.radians(24)),
+          size=5.0)
 
 cam_data = bpy.data.cameras.new("Camera")
-cam_data.lens = 42
+cam_data.lens = 50
 cam = bpy.data.objects.new("Camera", cam_data)
 bpy.context.collection.objects.link(cam)
-cam.location = (0.25, -10.6, 2.15)
-target = Vector((0, 0.9, 1.05))
+cam.location = (-0.02, -4.85, 1.68)
+target = Vector((-0.05, 0.4, 1.16))
 cam.rotation_euler = (target - Vector(cam.location)).to_track_quat(
     "-Z", "Y").to_euler()
 bpy.context.scene.camera = cam
+# depth of field focused on Yuna's face
+cam_data.dof.use_dof = True
+cam_data.dof.focus_distance = (Vector((-0.62, -1.15, 1.57))
+                               - Vector(cam.location)).length
+cam_data.dof.aperture_fstop = 3.2
 
-# ---------------------------------------------------------------- render
+# ------------------------------------------------------------------ render setup
 scene = bpy.context.scene
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
-scene.cycles.samples = 24
+scene.cycles.samples = int(os.environ.get("SAMPLES", "32"))
 scene.cycles.use_denoising = True
-scene.cycles.max_bounces = 5
+scene.cycles.denoiser = "OPENIMAGEDENOISE"
+scene.cycles.max_bounces = 6
+scene.cycles.transparent_max_bounces = 6
 scene.render.threads_mode = "FIXED"
-scene.render.threads = 3
-scene.render.use_simplify = True
-scene.render.simplify_subdivision_render = 1
+scene.render.threads = int(os.environ.get("THREADS", "3"))
 scene.render.resolution_x = 1280
 scene.render.resolution_y = 720
-scene.render.resolution_percentage = 100
+scene.render.resolution_percentage = int(os.environ.get("RES_PERCENT", "100"))
 scene.render.image_settings.file_format = "PNG"
-scene.render.filepath = os.path.join(ART_DIR, "blender.png")
+scene.render.filepath = os.environ.get(
+    "OUTPUT", os.path.join(ART_DIR, "blender.png"))
+scene.render.film_transparent = False
 try:
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "Medium High Contrast"
+    scene.view_settings.exposure = 0.15
 except Exception:
     pass
 
-# ---------------------------------------------------------------- export GLB
+# ------------------------------------------------------------------ export/stats
 def export_glb(root, filename):
     bpy.ops.object.select_all(action="DESELECT")
     root.select_set(True)
@@ -683,16 +1247,34 @@ def export_glb(root, filename):
         export_format="GLB", use_selection=True, export_apply=True)
     root.location = original
 
+
 export_glb(yuna, "yuna.glb")
 export_glb(ren, "ren.glb")
 export_glb(rival, "rival.glb")
 
+depsgraph = bpy.context.evaluated_depsgraph_get()
+total_tris = 0
+yuna_tris = 0
+yuna_names = {o.name for o in yuna.children_recursive}
+for obj in bpy.data.objects:
+    if obj.type != "MESH":
+        continue
+    evaluated = obj.evaluated_get(depsgraph)
+    mesh = evaluated.to_mesh()
+    mesh.calc_loop_triangles()
+    tris = len(mesh.loop_triangles)
+    total_tris += tris
+    if obj.name in yuna_names:
+        yuna_tris += tris
+    evaluated.to_mesh_clear()
+print(f"STATS objects={len(bpy.data.objects)} total_tris={total_tris} "
+      f"yuna_tris={yuna_tris}")
+
 bpy.ops.wm.save_as_mainfile(
     filepath=os.path.join(BLENDER_DIR, "yandere-demonia.blend"))
 if os.environ.get("SKIP_RENDER"):
-    print("Cena salva (render pulado via SKIP_RENDER).")
+    print("Scene saved (render skipped via SKIP_RENDER).")
 else:
-    print("Cena salva. Renderizando...")
+    print("Scene saved. Rendering...")
     bpy.ops.render.render(write_still=True)
-print("Render pronto:", scene.render.filepath)
-print("Objetos na cena:", len(bpy.data.objects))
+print("Render target:", scene.render.filepath)

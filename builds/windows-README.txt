@@ -1,26 +1,31 @@
-YANDERE DEMÔNIA v0.4.0 — Academia Sakura (Windows)
-============================================
+OBSESSIVE HEART: SAKURA ACADEMY v0.5.0 (Windows)
+================================================
 
-COMO JOGAR
-1. Extraia este ZIP em qualquer pasta.
-2. Dê dois cliques em YandereDemonia.exe.
-3. Não precisa instalar .NET: o executável é self-contained.
-   Mantenha yandere_core.dll na MESMA pasta do .exe (é o núcleo C++ do jogo).
+HOW TO PLAY
+1. Extract this ZIP into any folder.
+2. Double-click YandereDemonia.exe.
+3. No .NET install needed: the executable is self-contained.
+   Keep yandere_core.dll in the SAME folder as the .exe (it is the
+   game's C++ core).
 
-CONTROLES
-- WASD ou setas: mover a Yuna
-- E: interagir / esconder no armário / confessar perto do Ren
-- Q: dash demoníaco (na última direção, com cooldown)
-- P ou F2: salvar screenshot em art/ ao lado do .exe
-- H: ajuda | Espaço: pausa | R: reiniciar | Esc: sair
-- YandereDemonia.exe --help: opções de linha de comando
+CONTROLS
+- WASD or arrow keys: move Yuna
+- E: interact / hide in a locker / talk, gift, confess near Ren /
+  scare a rival up close
+- Q: demon dash (last direction, with cooldown)
+- X: banish a rival standing next to Yuna
+- 1-6: use a backpack item (Locker Key, Sleep Potion, Anonymous
+  Letter, Gift for Ren, Camera, Demon Amulet)
+- P or F2: save a screenshot to art/ next to the .exe
+- H: help | Space: pause | R: restart | Esc: quit
+- YandereDemonia.exe --help: command-line options
 
-OBJETIVO — MISSÕES (Dias 1 a 3)
-Cumpra as 8 missões mostradas no painel: coletar corações, observar o
-Ren sem ser vista, espantar uma rival, esconder-se no armário, entregar
-um presente e, por fim, confessar sob a sakura — antes que a obsessão
-saia do controle!
+GOAL - MISSIONS (Days 1 to 3)
+Complete the 8 missions shown in the panel: collect hearts, watch Ren
+unseen, deal with a rival (scare, banish, sleep potion, or anonymous
+letter), hide in a locker, give Ren a gift, raise his relationship to
+50+, and confess under the sakura - before the obsession takes over!
 
-Se o Windows SmartScreen reclamar ("editor desconhecido"), clique em
-"Mais informações" > "Executar assim mesmo". O jogo não tem assinatura
-digital paga, mas o código-fonte é aberto no GitHub.
+If Windows SmartScreen complains ("unknown publisher"), click
+"More info" > "Run anyway". The game has no paid digital signature,
+but the source code is open on GitHub.

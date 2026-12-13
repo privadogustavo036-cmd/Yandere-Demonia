@@ -1,74 +1,99 @@
-# Yandere Demônia no Blender — v2 (estilo da referência)
+# Obsessive Heart: Sakura Academy — Blender (v3, poster style)
 
-Personagens e cenário modelados como **malhas 3D de verdade** no Blender,
-gerados por script Python (`bpy`).
+Characters and scenery modeled as **real 3D meshes** in Blender, generated
+by a reproducible Python script (`bpy`).
 
-A v2 segue a imagem de referência enviada pelo Gustavo: garota anime de
-uniforme sailor em pátio escolar com sakuras e fonte. Mudanças em relação
-à v1 (chibi):
+V3 follows the approved Canva poster (`../art/canva-poster.png`): maximum
+effort on the protagonist, everyone else in the same detailed anime style.
 
-- **Proporções anime-realistas**: personagens altos (~7 cabeças, 1,68–1,75 m),
-  pernas/braços proporcionais, cabeça menor, olhos grandes mas não gigantes.
-- **Uniforme sailor para todas as garotas**: blusa branca, gola marinho com
-  listra branca, laço vermelho, saia plissada marinho, meias pretas 3/4 e
-  sapatos. Yuna mantém chifres curvos, asas de morcego, rabinho com coração
-  e pontas rosa discretas no cabelo preto liso.
-- **Ren**: uniforme masculino marinho/branco, cabelo escuro arrumado com
-  franja lateral (sem espetos caricatura).
-- **Rivais**: mesmo uniforme, cabelos castanho e rosa.
-- **Cenário da referência**: pátio de pedra clara com juntas e pétalas no
-  chão, **fonte central** com jatos de água atrás dos personagens, canteiros
-  com arbustos floridos, sakuras grandes dos lados, academia ao fundo e luz
-  de manhã/tarde com sombras suaves.
+## Yuna (protagonist, foreground)
 
-## Arquivos
+- **Hair**: dozens of tapered ribbon strands in three layers plus a layered
+  pointed fringe and face-framing side locks; dark base with a pink fresnel
+  rim, sheen and clearcoat baked into the shader; pink strand tips.
+- **Face**: layered anime eyes (sclera, gradient iris, dark rim, pupil,
+  double highlights and a tiny heart inside each iris), thick lash lines
+  with wings and individual spikes, lower lashes, brows, blush patches with
+  hatch strokes, small nose and smiling mouth. Skin uses subsurface
+  scattering.
+- **Demon traits**: curved segmented pink horns with ring ridges, bat wings
+  with scalloped membrane, finger bones and claws, heart-tipped tail.
+- **Poster dress**: pink bodice with lace neckline, heart buttons and
+  choker, big puff sleeves with gather rings and lace cuffs, three-tier
+  pleated skirt with layered lace frills, waist and back bows, frill socks
+  and Mary-Jane shoes with heart buckles.
+- **Pose**: static poster pose, hands pressed to her cheeks with curled
+  fingers (no rig yet).
+- Two rings of orbiting hearts.
 
-- `yandere-demonia.blend` — cena completa (Yuna, Ren, rivais, fonte, pátio,
-  academia, sakuras, câmera).
-- `models/yuna.glb`, `models/ren.glb`, `models/rival.glb` — personagens
-  exportados em glTF binário, prontos para engines.
-- `build_scene.py` — script reproduzível que constrói tudo do zero.
-- `../art/blender.png` — render final 1280×720 (Cycles CPU).
+## Ren and rivals
 
-## Abrir e renderizar
+Same detailed anime style with less geometry: sailor uniforms (white
+blouse, navy collar with stripes, red bow, pleated skirt with hem frill) for
+the rivals, open navy jacket for Ren, layered ribbon hair, gradient irises
+and blush.
+
+## Scenery and rendering
+
+- Courtyard with stone joints and a wet-sheen glow strip, central fountain
+  with water jets, school building with lit windows, sakura trees built
+  from hundreds of blossom clusters, foreground framing branches, falling
+  and ground petals, floating hearts and sparkles.
+- Sunset gradient sky, warm low sun, pink rim light, soft face fill,
+  depth of field focused on Yuna.
+- Cycles CPU render, 1280×720, denoising. Scene statistics from the build:
+  ~1,545 objects, ~3.0M triangles total, ~874k on Yuna alone.
+
+## Files
+
+- `yandere-demonia.blend` — full scene (cast, fountain, courtyard, school,
+  sakuras, camera).
+- `models/yuna.glb`, `models/ren.glb`, `models/rival.glb` — characters
+  exported as binary glTF, ready for engines. Note: Yuna's GLB keeps the
+  poster pose (hands on cheeks) and the orbiting hearts.
+- `build_scene.py` — reproducible script that builds everything from scratch.
+- `../art/blender.png` — final 1280×720 render.
+
+## Open and render
 
 ```bash
 blender blender/yandere-demonia.blend
 ```
 
-Reconstruir tudo do zero (headless), a partir da raiz do projeto:
+Rebuild everything from scratch (headless), from the project root:
 
 ```bash
 blender --background --python blender/build_scene.py
 ```
 
-Em máquina com pouca RAM, o build completo pode estourar a memória na etapa
-de render. Nesse caso, construa sem renderizar e renderize o `.blend` depois:
+On low-RAM machines, build without rendering and render the `.blend`
+afterwards:
 
 ```bash
 SKIP_RENDER=1 blender --background --python blender/build_scene.py
 blender --background blender/yandere-demonia.blend \
-  --python-expr "import bpy; s=bpy.context.scene; s.cycles.samples=20; s.render.threads_mode='FIXED'; s.render.threads=2" \
-  --render-output "$PWD/art/blender.png" --render-frame 1
+  --python-expr "import bpy; s=bpy.context.scene; s.cycles.samples=28; s.render.threads_mode='FIXED'; s.render.threads=3; s.render.filepath='$PWD/art/blender.png'" \
+  --render-frame 1
 mv art/blender.png0001.png art/blender.png
 ```
 
-## Como foi modelado
+Environment knobs: `SKIP_RENDER`, `SAMPLES`, `THREADS`, `RES_PERCENT`,
+`OUTPUT`.
 
-- Primitivas suavizadas (esferas/cápsulas/cones) com Subdivision Surface.
-- Malhas customizadas: saia plissada por revolução, asas de morcego
-  recortadas, telhado, corações extrudados e fonte.
-- Cabelo liso com franja reta, mechas laterais e massa atrás até os ombros;
-  chifres curvos e rabinho como esferas decrescentes ao longo de curvas.
-- Materiais Principled BSDF (cores convertidas de sRGB para linear),
-  olhos anime com íris/pupila/brilho, água da fonte translúcida e luz do
-  dia (sol + preenchimento + brilho rosa).
-- Render em Cycles CPU (24 samples + denoising no script), porque a VM
-  não tem GPU e o Eevee não roda nela.
+## Techniques
 
-## Limitações honestas
+- Custom tube meshes along Catmull-Rom curves (arms, horns, branches,
+  lashes, tail), flat tapered ribbons (hair strands), lathe profiles with
+  scalloped waves (skirts, frills, bodices, fountain), extruded hearts.
+- Subdivision surface and bevels throughout; high-segment primitives.
+- Principled BSDF with subsurface skin, fabric/hair sheen, clearcoat,
+  procedural noise bump, fresnel hair rim, gradient irises, transmissive
+  fountain water.
 
-Ainda é estilizado: sem rig/animação, sem texturas pintadas, cabelo em
-massas lisas (sem fios), rosto simples e cenário básico. É uma base 3D
-real e exportável no estilo da referência — não é modelo profissional final
-nem fotorrealista.
+## Honest limitations
+
+Still stylized anime, not photorealistic and not a professional final model:
+no rig or animation, no hand-painted textures, hair is ribbons rather than
+individual strands/cards, faces are simple sculpted primitives, and the
+scenery is low-detail behind the depth of field. It is a real, exportable
+3D base in the poster's style, ready to evolve.

@@ -15,7 +15,7 @@ struct Mission {
     const char* objective;
     int target;
     int rewardSanity;
-    int rewardObsession; // aplicado como reducao da obsessao
+    int rewardObsession; // applied as an obsession reduction
 };
 
 struct Npc {
@@ -24,6 +24,19 @@ struct Npc {
     std::vector<Vec> route;
     std::size_t waypoint = 0;
     bool scared = false;
+    bool eliminated = false;       // removed from the map for good (v0.5.0)
+    std::string eliminationMethod; // "", "banishment", "sleep_potion", "anonymous_letter"
+    int relationship = 0;          // -100..100
+};
+
+struct Item {
+    const char* id;
+    const char* name;
+    char icon;          // map glyph
+    Vec pos;            // where it lies in the academy
+    bool consumable;
+    bool owned = false; // in Yuna's backpack
+    bool used = false;  // consumable already spent
 };
 
 class Game {
@@ -36,6 +49,7 @@ public:
 
     Status status() const { return status_; }
     Vec player() const { return player_; }
+    Vec senpai() const { return senpai_; }
     int hearts() const { return hearts_; }
     int obsession() const { return obsession_; }
     int suspicion() const { return suspicion_; }
@@ -47,6 +61,13 @@ public:
     const Mission& currentMission() const;
     static const std::vector<Mission>& missions();
     const std::string& message() const { return message_; }
+    const std::vector<Item>& inventory() const { return items_; }
+    bool hasItem(const std::string& id) const;
+    int renRelationship() const { return renRelationship_; }
+    int teacherRelationship() const { return teacher_.relationship; }
+    const std::vector<Npc>& rivals() const { return rivals_; }
+    int rivalsEliminated() const;
+    const std::string& ending() const { return ending_; }
 
 private:
     std::vector<std::string> map_;
@@ -55,6 +76,9 @@ private:
     std::vector<Npc> rivals_;
     Npc teacher_;
     std::vector<Vec> heartItems_;
+    std::vector<Item> items_;
+    int renRelationship_ = 10;
+    std::string ending_; // "", "confession", "special_confession"
     Status status_ = Status::Playing;
     int hearts_ = 0;
     int obsession_ = 35;
@@ -71,7 +95,7 @@ private:
     int hideTurns_ = 0;
     bool giftGiven_ = false;
     bool seenByTeacher_ = false;
-    std::string message_ = "Dia 1 na Academia Sakura. Missao: colete 2 fragmentos de coracao.";
+    std::string message_ = "Day 1 at Sakura Academy. Mission: collect 2 heart fragments.";
 
     bool walkable(Vec p) const;
     char tile(Vec p) const;
@@ -82,6 +106,11 @@ private:
     void updateDanger(bool importantMessage);
     bool occupied(Vec p, const Npc* except = nullptr) const;
     void updateMissions();
+    void useItem(int slot);          // keys 1-6
+    void banishRival();              // key X, next to a rival
+    void eliminateRival(Npc& rival, const std::string& method);
+    bool teacherWitnesses() const;   // teacher close with line of sight
+    void changeRelationship(int& value, int delta);
 };
 
 } // namespace yd

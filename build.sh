@@ -8,5 +8,5 @@ cmake --build build/native -j
 ctest --test-dir build/native --output-on-failure
 "$DOTNET" build csharp/YandereDemonia.csproj -c Release -o build/game
 cp build/native/libyandere_core.so build/game/
-echo "Build pronto: ./build/game/YandereDemonia"
+echo "Build ready: ./build/game/YandereDemonia"
 echo "Demo/screenshot: ./build/game/YandereDemonia --demo --render art/screenshot.ppm"

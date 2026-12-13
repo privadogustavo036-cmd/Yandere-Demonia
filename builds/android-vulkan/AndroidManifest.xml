@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Native Vulkan build: pure NativeActivity, no Java/Kotlin code.
+<!-- Playable native game (v0.6.0): pure NativeActivity + Vulkan,
+     C++ game core linked in, no Java/Kotlin code.
      minSdk 26 guarantees Vulkan 1.0 on the device; the app queries the
      driver's real API version at runtime and adapts (1.4 not assumed). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -13,7 +14,7 @@
     <uses-feature android:name="android.hardware.vulkan.level"
         android:version="0" android:required="true" />
 
-    <application android:label="Obsessive Heart Vulkan"
+    <application android:label="Obsessive Heart"
         android:hasCode="false"
         android:extractNativeLibs="true">
         <activity android:name="android.app.NativeActivity"

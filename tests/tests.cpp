@@ -4,29 +4,77 @@
 #include <cstdlib>
 #include <set>
 #include <string>
+#include <queue>
+#include <map>
+#include <utility>
+#include <functional>
 
-// Greedy walker for dialogue trigger tests: stops adjacent (or on) target.
-static bool walkNear(yd::Game& g, yd::Vec target, bool exact=false){
-    for(int i=0;i<400;i++){
-        if(g.dialogueActive()){ g.step('1'); continue; }
+// BFS walker for dialogue trigger tests: stops adjacent (or on) target.
+// (The old greedy walker oscillated against classroom walls.)
+static bool walkNear(yd::Game& g, yd::Vec target, bool exact=false, char dialogueChoice='1'){
+    for(int i=0;i<600;i++){
+        if(g.dialogueActive()){ g.step(dialogueChoice); continue; }
         auto me=g.player();
         int d=std::abs(target.x-me.x)+std::abs(target.y-me.y);
         if(exact ? d==0 : d<=1) return true;
-        char dirs[4]={'w','a','s','d'};
-        for(int a=0;a<4;a++)for(int b=a+1;b<4;b++){
-            auto score=[&](char c){int x=me.x,y=me.y;
-                if(c=='w')y--; if(c=='s')y++; if(c=='a')x--; if(c=='d')x++;
-                return std::abs(target.x-x)+std::abs(target.y-y);};
-            if(score(dirs[b])<score(dirs[a])) std::swap(dirs[a],dirs[b]);
+        // Parse the rendered map for walls/desks/NPC blockers.
+        std::string text=g.mapText();
+        std::vector<std::string> rows; std::string row;
+        for(char c:text){ if(c=='\n'){ rows.push_back(row); row.clear(); } else row+=c; }
+        if(!row.empty()) rows.push_back(row);
+        auto blocked=[&](int x,int y){
+            if(y<0||y>=(int)rows.size()||x<0||x>=(int)rows[y].size()) return true;
+            char t=rows[y][x];
+            if(t=='#'||t=='D') return true;
+            if((t=='R'||t=='T'||t=='r')&&!(x==target.x&&y==target.y)) return true;
+            return false;
+        };
+        // BFS from player to any tile adjacent to (or on) the target.
+        std::queue<std::pair<int,int>> q;
+        std::map<std::pair<int,int>,std::pair<int,int>> parent;
+        std::map<std::pair<int,int>,char> stepDir;
+        q.push({me.x,me.y}); parent[{me.x,me.y}]={me.x,me.y};
+        std::pair<int,int> goal{-1,-1};
+        const int dx[4]={0,-1,0,1}, dy[4]={-1,0,1,0};
+        const char dc[4]={'w','a','s','d'};
+        while(!q.empty()&&goal.first<0){
+            auto cur=q.front(); q.pop();
+            for(int k=0;k<4;k++){
+                int nx=cur.first+dx[k], ny=cur.second+dy[k];
+                if(parent.count({nx,ny})||blocked(nx,ny)) continue;
+                parent[{nx,ny}]=cur; stepDir[{nx,ny}]=dc[k];
+                int nd=std::abs(target.x-nx)+std::abs(target.y-ny);
+                if(exact ? nd==0 : nd<=1){ goal={nx,ny}; break; }
+                q.push({nx,ny});
+            }
         }
-        bool moved=false;
-        for(char dir:dirs){
-            auto before=g.player(); g.step(dir);
-            if(g.player().x!=before.x||g.player().y!=before.y){moved=true;break;}
+        if(goal.first<0) return false;
+        auto cur=goal;
+        while(parent[cur]!=std::make_pair(me.x,me.y)) cur=parent[cur];
+        auto before=g.player(); g.step(stepDir[cur]);
+        if(g.player().x==before.x&&g.player().y==before.y){
+            // Target/NPC moved into the way; wait a turn by stepping back if possible.
+            g.step('a');
+            if(g.player().x==before.x&&g.player().y==before.y) g.step('w');
         }
-        if(!moved||g.status()!=yd::Status::Playing) return false;
+        if(g.status()!=yd::Status::Playing) return false;
     }
     return false;
+}
+
+// Walk to a moving NPC and press E, retrying if they stepped away.
+static bool interactNear(yd::Game& g, const std::function<yd::Vec()>& targetOf){
+    for(int i=0;i<80;i++){
+        if(g.dialogueActive()) return true;
+        yd::Vec t=targetOf(); auto me=g.player();
+        if(std::abs(t.x-me.x)+std::abs(t.y-me.y)>1){
+            if(!walkNear(g,t)) return false;
+            continue;
+        }
+        g.step('e');
+        if(g.dialogueActive()) return true;
+    }
+    return g.dialogueActive();
 }
 int main(){
     yd::Game g;
@@ -142,27 +190,22 @@ int main(){
     assert(yd::Game::brutalityBandFor(90)=="Psychopath");
     // Banishing every rival pushes Yuna into the Psychopath band
     yd::Game psycho;
-    for(int i=0;i<900&&psycho.rivalsEliminated()<3;i++){
-        if(psycho.dialogueActive()){ psycho.step('4'); continue; }
-        auto me=psycho.player();
+    for(int i=0;i<60&&psycho.rivalsEliminated()<3;i++){
         yd::Vec target{7,8}; int best=999;
+        auto me=psycho.player();
         for(auto& r:psycho.rivals()) if(!r.eliminated&&!r.scared){
             int d=std::abs(r.pos.x-me.x)+std::abs(r.pos.y-me.y);
             if(d<best){best=d;target=r.pos;}
         }
-        if(best<=1){ psycho.step('x'); continue; }
-        char dirs[4]={'w','a','s','d'};
-        for(int a=0;a<4;a++)for(int b=a+1;b<4;b++){
-            auto score=[&](char c){int x=me.x,y=me.y;
-                if(c=='w')y--; if(c=='s')y++; if(c=='a')x--; if(c=='d')x++;
-                return std::abs(target.x-x)+std::abs(target.y-y);};
-            if(score(dirs[b])<score(dirs[a])) std::swap(dirs[a],dirs[b]);
-        }
-        for(char dir:dirs){
-            auto before=psycho.player();
-            psycho.step(dir);
-            if(psycho.player().x!=before.x||psycho.player().y!=before.y) break;
-        }
+        if(best>1&&!walkNear(psycho,target,false,'4')) break;
+        if(psycho.dialogueActive()){ psycho.step('4'); continue; }
+        // The rival may have stepped away during the approach; only banish
+        // when truly adjacent, otherwise keep chasing (parity matters).
+        int nowBest=999; auto nowMe=psycho.player();
+        for(auto& r:psycho.rivals()) if(!r.eliminated&&!r.scared)
+            nowBest=std::min(nowBest,std::abs(r.pos.x-nowMe.x)+std::abs(r.pos.y-nowMe.y));
+        if(nowBest>1) continue;
+        psycho.step('x');
         if(psycho.status()!=yd::Status::Playing) break;
     }
     assert(psycho.rivalsEliminated()==3);
@@ -188,13 +231,11 @@ int main(){
     // Ren queue: chemistry first, library second
     {
         yd::Game g;
-        assert(walkNear(g,g.senpai()));
-        g.step('e');
+        assert(interactNear(g,[&]{return g.senpai();}));
         assert(g.stateJson().find("ren_chemistry")!=std::string::npos);
         g.step('1');
-        assert(walkNear(g,g.senpai()));
         int renBefore=g.renRelationship();
-        g.step('e');
+        assert(interactNear(g,[&]{return g.senpai();}));
         assert(g.dialogueActive());
         assert(g.stateJson().find("ren_library")!=std::string::npos);
         g.step('1'); // sweet: relationship up, brutality down
@@ -203,9 +244,7 @@ int main(){
     // First rival talk is a scene, not an instant scare
     {
         yd::Game g;
-        yd::Vec target=g.rivals()[1].pos;
-        assert(walkNear(g,target));
-        g.step('e');
+        assert(interactNear(g,[&]{return g.rivals()[1].pos;}));
         assert(g.dialogueActive());
         assert(g.stateJson().find("rival_")!=std::string::npos);
         g.step('1');
@@ -214,8 +253,7 @@ int main(){
     // Teacher Kaede office scene
     {
         yd::Game g;
-        assert(walkNear(g,g.teacherPos()));
-        g.step('e');
+        assert(interactNear(g,[&]{return g.teacherPos();}));
         assert(g.dialogueActive());
         assert(g.stateJson().find("teacher_office")!=std::string::npos);
         int relBefore=g.teacherRelationship();

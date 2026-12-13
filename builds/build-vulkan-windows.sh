@@ -18,7 +18,7 @@ python3 - <<'EOF'
 import re
 src = open('native/vulkan/vulkan_app.cpp').read()
 syms = sorted(set(re.findall(r'\bvk[A-Z][A-Za-z0-9]*', src)))
-syms = [s for s in syms if s != 'vkCreateAndroidSurfaceKHR']
+syms = [s for s in syms if s not in ('vkCreateAndroidSurfaceKHR', 'vkCreateXcbSurfaceKHR')]
 with open('builds/.tools/vulkan-win-work/vulkan-1.def', 'w') as f:
     f.write('LIBRARY vulkan-1\nEXPORTS\n')
     for s in syms:
@@ -35,7 +35,7 @@ EOF
   -o "$WORK/ObsessiveHeart-Vulkan.exe"
 
 cat > "$WORK/README.txt" <<'EOF'
-Obsessive Heart: Sakura Academy — Native Vulkan (Windows)
+Obsessive Heart: Sakura Academy v0.6.0 — Native Vulkan (Windows)
 ==========================================================
 
 Double-click ObsessiveHeart-Vulkan.exe. It opens a window rendering the

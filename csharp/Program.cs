@@ -115,7 +115,7 @@ internal static class Program
     private static void ShowHelp()
     {
         Console.Clear();
-        Console.WriteLine("OBSESSIVE HEART: SAKURA ACADEMY v0.5.0 - HELP");
+        Console.WriteLine("OBSESSIVE HEART: SAKURA ACADEMY v0.6.0 - HELP");
         Console.WriteLine("Goal: complete the 8 missions of Days 1-3 (panel on screen).");
         Console.WriteLine("Collect hearts, watch Ren, deal with rivals, hide,");
         Console.WriteLine("give him a gift and confess under the sakura with E.");
@@ -157,7 +157,7 @@ internal static class Program
     {
         if (args.Contains("--help") || args.Contains("-h"))
         {
-            Console.WriteLine("Obsessive Heart: Sakura Academy v0.5.0");
+            Console.WriteLine("Obsessive Heart: Sakura Academy v0.6.0");
             Console.WriteLine("Usage: YandereDemonia [--demo] [--render path.ppm]");
             Console.WriteLine("No arguments: play in the terminal (WASD/E/Q/X/1-6, H help).");
             return 0;
@@ -166,8 +166,9 @@ internal static class Program
         try { game = Native.yd_create(); }
         catch (DllNotFoundException)
         {
-            Console.WriteLine("Error: yandere_core.dll not found.");
-            Console.WriteLine("Keep yandere_core.dll in the same folder as YandereDemonia.exe.");
+            Console.WriteLine("Error: the yandere_core native library was not found.");
+            Console.WriteLine("Keep yandere_core.dll (Windows) / libyandere_core.so (Linux)");
+            Console.WriteLine("in the same folder as the game executable.");
             return 2;
         }
         try

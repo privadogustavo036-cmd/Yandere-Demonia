@@ -1,4 +1,4 @@
-// Obsessive Heart: Sakura Academy — NATIVE Vulkan app (Windows + Android).
+// Obsessive Heart: Sakura Academy — NATIVE Vulkan app (Windows + Linux/XCB + Android).
 //
 // One shared renderer: fullscreen triangle + the raymarched scene fragment
 // shader (shaders/scene.frag on Windows, shaders/scene-mobile.frag with
@@ -15,6 +15,11 @@
 #if defined(_WIN32)
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <windows.h>
+#elif defined(__linux__)
+#define VK_USE_PLATFORM_XCB_KHR
+#include <xcb/xcb.h>
+#include <cstdlib>
+#include <unistd.h>
 #elif defined(__ANDROID__)
 #define VK_USE_PLATFORM_ANDROID_KHR
 #include <android/log.h>
@@ -83,9 +88,9 @@ struct Renderer {
         VkApplicationInfo app{};
         app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
         app.pApplicationName = "Obsessive Heart: Sakura Academy";
-        app.applicationVersion = VK_MAKE_VERSION(0, 5, 0);
+        app.applicationVersion = VK_MAKE_VERSION(0, 6, 0);
         app.pEngineName = "ObsessiveHeart Vulkan";
-        app.engineVersion = VK_MAKE_VERSION(0, 5, 0);
+        app.engineVersion = VK_MAKE_VERSION(0, 6, 0);
         // Request 1.0: guaranteed where Vulkan exists at all (Android API
         // 26+, Windows drivers). The device's real version is queried and
         // logged below; nothing here requires 1.1+ features.
@@ -709,5 +714,161 @@ extern "C" void ANativeActivity_onCreate(ANativeActivity* activity, void*, size_
     if (pthread_create(&state->thread, nullptr, renderThread, state) == 0)
         state->threadRunning = true;
     logLine("Obsessive Heart native Vulkan activity created");
+}
+
+#elif defined(__linux__)
+// ------------------------------ Linux (XCB) ------------------------------
+// Native X11 window via XCB + VK_KHR_xcb_surface; works on X11 and on
+// Wayland through XWayland. Esc/Q or the window close button quits;
+// resizing recreates the swapchain. "--frames N" renders N frames and
+// exits (smoke test / CI under Xvfb + Lavapipe); "--help" prints usage.
+namespace {
+xcb_atom_t internAtom(xcb_connection_t* conn, const char* name) {
+    xcb_intern_atom_cookie_t cookie =
+        xcb_intern_atom(conn, 0, static_cast<uint16_t>(std::strlen(name)), name);
+    xcb_intern_atom_reply_t* reply = xcb_intern_atom_reply(conn, cookie, nullptr);
+    xcb_atom_t atom = reply ? reply->atom : XCB_ATOM_NONE;
+    std::free(reply);
+    return atom;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    long maxFrames = -1;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) {
+            std::printf("Obsessive Heart: Sakura Academy v0.6.0 - Native Vulkan (Linux/XCB)\n"
+                        "Usage: ObsessiveHeart-Vulkan [--frames N]\n"
+                        "Opens a window with the raymarched Sakura Academy scene.\n"
+                        "Esc/Q quits; resizing is supported. --frames N renders N\n"
+                        "frames and exits (smoke test).\n");
+            return 0;
+        }
+        if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc)
+            maxFrames = std::atol(argv[++i]);
+    }
+
+    int screenNum = 0;
+    xcb_connection_t* conn = xcb_connect(nullptr, &screenNum);
+    if (!conn || xcb_connection_has_error(conn)) {
+        std::fprintf(stderr, "Could not connect to the X server (is DISPLAY set?).\n"
+                             "On Wayland this app runs through XWayland.\n");
+        if (conn) xcb_disconnect(conn);
+        return 1;
+    }
+    const xcb_setup_t* setup = xcb_get_setup(conn);
+    xcb_screen_iterator_t it = xcb_setup_roots_iterator(setup);
+    for (int i = 0; i < screenNum; ++i) xcb_screen_next(&it);
+    xcb_screen_t* screen = it.data;
+
+    uint32_t width = 1280, height = 720;
+    xcb_window_t window = xcb_generate_id(conn);
+    uint32_t mask = XCB_CW_BACK_PIXEL | XCB_CW_EVENT_MASK;
+    uint32_t values[2] = {screen->black_pixel,
+                          XCB_EVENT_MASK_EXPOSURE | XCB_EVENT_MASK_KEY_PRESS |
+                              XCB_EVENT_MASK_STRUCTURE_NOTIFY};
+    xcb_create_window(conn, XCB_COPY_FROM_PARENT, window, screen->root, 0, 0,
+                      static_cast<uint16_t>(width), static_cast<uint16_t>(height), 0,
+                      XCB_WINDOW_CLASS_INPUT_OUTPUT, screen->root_visual, mask, values);
+    const char* title = "Obsessive Heart: Sakura Academy - Native Vulkan";
+    xcb_change_property(conn, XCB_PROP_MODE_REPLACE, window, XCB_ATOM_WM_NAME,
+                        XCB_ATOM_STRING, 8, static_cast<uint32_t>(std::strlen(title)), title);
+    xcb_atom_t wmProtocols = internAtom(conn, "WM_PROTOCOLS");
+    xcb_atom_t wmDelete = internAtom(conn, "WM_DELETE_WINDOW");
+    if (wmProtocols != XCB_ATOM_NONE && wmDelete != XCB_ATOM_NONE)
+        xcb_change_property(conn, XCB_PROP_MODE_REPLACE, window, wmProtocols,
+                            XCB_ATOM_ATOM, 32, 1, &wmDelete);
+    xcb_map_window(conn, window);
+    xcb_flush(conn);
+
+    Renderer renderer;
+    if (!renderer.initInstance(VK_KHR_XCB_SURFACE_EXTENSION_NAME)) {
+        std::fprintf(stderr, "Could not create a Vulkan instance. Install/update your "
+                             "GPU driver (Vulkan support required), or use Mesa "
+                             "Lavapipe for software rendering.\n");
+        xcb_disconnect(conn);
+        return 1;
+    }
+    VkXcbSurfaceCreateInfoKHR sci{};
+    sci.sType = VK_STRUCTURE_TYPE_XCB_SURFACE_CREATE_INFO_KHR;
+    sci.connection = conn;
+    sci.window = window;
+    if (vkCreateXcbSurfaceKHR(renderer.instance, &sci, nullptr, &renderer.surface) !=
+            VK_SUCCESS ||
+        !renderer.pickDevice() || !renderer.createDevice()) {
+        std::fprintf(stderr, "No Vulkan-capable GPU found for presentation.\n");
+        renderer.shutdown();
+        xcb_disconnect(conn);
+        return 1;
+    }
+    {
+        char fullTitle[384];
+        std::snprintf(fullTitle, sizeof(fullTitle),
+                      "Obsessive Heart: Sakura Academy - Native Vulkan %u.%u (%s)",
+                      VK_VERSION_MAJOR(renderer.deviceApiVersion),
+                      VK_VERSION_MINOR(renderer.deviceApiVersion), renderer.deviceName);
+        xcb_change_property(conn, XCB_PROP_MODE_REPLACE, window, XCB_ATOM_WM_NAME,
+                            XCB_ATOM_STRING, 8,
+                            static_cast<uint32_t>(std::strlen(fullTitle)), fullTitle);
+        xcb_flush(conn);
+    }
+
+    bool running = true, resized = true;
+    long frames = 0;
+    while (running) {
+        xcb_generic_event_t* event;
+        while ((event = xcb_poll_for_event(conn)) != nullptr) {
+            switch (event->response_type & ~0x80) {
+                case XCB_KEY_PRESS: {
+                    auto* key = reinterpret_cast<xcb_key_press_event_t*>(event);
+                    // Keycodes are layout-dependent; 9 = Esc on evdev/X11.
+                    if (key->detail == 9 || key->detail == 24) running = false;  // Esc / Q
+                    break;
+                }
+                case XCB_CONFIGURE_NOTIFY: {
+                    auto* cfg = reinterpret_cast<xcb_configure_notify_event_t*>(event);
+                    if (cfg->width != width || cfg->height != height) {
+                        width = cfg->width;
+                        height = cfg->height;
+                        resized = true;
+                    }
+                    break;
+                }
+                case XCB_CLIENT_MESSAGE: {
+                    auto* msg = reinterpret_cast<xcb_client_message_event_t*>(event);
+                    if (msg->data.data32[0] == wmDelete) running = false;
+                    break;
+                }
+                default:
+                    break;
+            }
+            std::free(event);
+        }
+        if (!running) break;
+        if (width == 0 || height == 0) {
+            usleep(16 * 1000);
+            continue;
+        }
+        if (!renderer.swapchainReady || resized) {
+            renderer.destroySwapchain();
+            resized = false;
+            if (!renderer.createSwapchain(width, height)) {
+                usleep(16 * 1000);
+                continue;
+            }
+        }
+        if (!renderer.drawFrame()) {
+            resized = true;
+        } else {
+            ++frames;
+            if (maxFrames >= 0 && frames >= maxFrames) break;
+        }
+    }
+    std::fprintf(stderr, "Rendered %ld frame(s) at %ux%u.\n", frames,
+                 renderer.extent.width, renderer.extent.height);
+    renderer.shutdown();
+    xcb_destroy_window(conn, window);
+    xcb_disconnect(conn);
+    return frames > 0 ? 0 : 1;
 }
 #endif

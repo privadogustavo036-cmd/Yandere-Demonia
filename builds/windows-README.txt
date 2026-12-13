@@ -1,4 +1,4 @@
-OBSESSIVE HEART: SAKURA ACADEMY v0.5.0 (Windows)
+OBSESSIVE HEART: SAKURA ACADEMY v0.6.0 (Windows)
 ================================================
 
 HOW TO PLAY

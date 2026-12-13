@@ -416,7 +416,7 @@ void Game::checkEvents(bool importantMessage){
     }
     if(brutality_>=60&&tick_%37==0&&!importantMessage){
         sanity_=std::max(0,sanity_-3);
-        obsession_=std::min(100,obsession_+4);
+        obsession_=std::min(100,obsession_+2);
         message_="Paranoia: did someone just touch Ren's wallet?! Yuna's claws ache.";
         return;
     }
@@ -485,6 +485,7 @@ void Game::moveNpc(Npc& n,bool isRival){
     if(n.scared || n.eliminated || n.route.empty()) return;
     // Fear aura: at high brutality, rivals flee from Yuna instead of patrolling.
     if(isRival&&brutality_>=60&&!hidden_&&dist(n.pos,player_)<=4){
+        if(tick_%2==0) return; // trembling with fear: she hesitates, so Yuna can catch her
         const Vec dirs[4]={{1,0},{-1,0},{0,1},{0,-1}};
         Vec best=n.pos; int bestDist=dist(n.pos,player_);
         for(Vec d:dirs){
@@ -577,7 +578,7 @@ void Game::eliminateRival(Npc& rival,const std::string& method){
     int darkDiscount=brutality_>=80?8:brutality_>=60?4:0;
     if(method=="banishment"){
         sanity_=std::max(0,sanity_-std::max(0,(hasItem("demon_amulet")?12:25)-darkDiscount));
-        obsession_=std::min(100,obsession_+12);
+        obsession_=std::min(100,obsession_+8);
         suspicion_=std::min(100,suspicion_+(witnessed?45:10));
         changeBrutality(22);
         message_=rival.name+" was banished to the demon realm in a swirl of black petals. Gone.";
@@ -784,8 +785,9 @@ void Game::updateDanger(bool importantMessage){
     } else suspicion_=std::max(0,suspicion_-(hidden_&&hasItem("locker_key")?8:brutality_<20?6:brutality_>=80?2:4));
     if(hidden_&&hasItem("locker_key")) sanity_=std::min(100,sanity_+2);
     if(brutality_>=80&&tick_%5==0) sanity_=std::max(0,sanity_-2); // psychopath drain
+    if(tick_%2==0) obsession_=std::max(0,obsession_-1); // obsession cools slowly between spikes
     if(!hidden_) for(auto& r:rivals_) if(!r.scared&&!r.eliminated&&dist(player_,r.pos)<=1){
-        sanity_=std::max(0,sanity_-3); obsession_=std::min(100,obsession_+2);
+        sanity_=std::max(0,sanity_-2); if(tick_%3==0) obsession_=std::min(100,obsession_+1);
     }
     if(sanity_<=0){
         sanity_=35; obsession_=std::min(100,obsession_+15);

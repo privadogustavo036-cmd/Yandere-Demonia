@@ -27,7 +27,7 @@ contrast between cuteness, obsession, and absurd demon powers.
 ## Mission system (v0.4.0)
 
 A sequence of 8 missions across 3 days, identical in the C++ core, the APK,
-and the Windows client (state exposed in JSON under `mission`):
+and the Windows/Linux/Android clients (state exposed in JSON under `mission`):
 
 | Day | Mission | Objective | Reward |
 |---|---|---|---|
@@ -49,7 +49,7 @@ assets, names, or text from other games.
 
 ## Inventory, elimination, relationships (v0.5.0)
 
-Identical in the C++ core, the APK, and the Windows client (state exposed in
+Identical in the C++ core on Windows, Linux, and Android (state exposed in
 JSON under `inventory` and `relationships`).
 
 ### Backpack (keys 1-6 / tap the item)
@@ -84,7 +84,7 @@ completes "Marked Territory".
 
 ## Brutality, dialogues, dark tone (v0.5.0 RPG)
 
-Identical in the C++ core, the APK, and the Windows client (state exposed in
+Identical in the C++ core on Windows, Linux, and Android (state exposed in
 JSON under `brutality`, `dialogue`, `inner_voice`).
 
 ### Brutality (0-100)
@@ -151,8 +151,8 @@ Ending:
 
 Core JSON: `dialogue {active, id, speaker, line, choices[{index, text,
 tone}]}`; keys 1-4 answer while a dialogue is open (the world waits).
-APK shows a dialogue box with buttons; the Windows client shows a
-numbered menu.
+Android shows tappable dialogue choices; the Windows/Linux clients show
+a numbered menu.
 
 ## Graphics road
 1. Current prototype: C++ simulation + anime 2D renderer + C# client.
@@ -162,33 +162,25 @@ numbered menu.
 4. Truly "realistic" needs 3D assets, motion capture, and a GPU — a
    long-term goal, not a prototype promise.
 
-## Native Vulkan (Windows + Android)
+## Native platforms (v0.6.0): Windows, Linux, Android
 
-Alongside the playable builds, the raymarched Sakura Academy scene now
-ships as a **native Vulkan** app on both platforms — no WebView, no
-ANGLE, no OpenGL translation layer:
+The web/WebView version was removed in v0.6.0. Every platform is native:
 
-- **Windows** (`dist/ObsessiveHeart-Vulkan-Windows.zip`): Win32 window +
-  `VK_KHR_win32_surface` swapchain, embedded SPIR-V, animated over time,
-  resize-safe. Cross-compiled with zig (`x86_64-windows-gnu`), linking
-  `vulkan-1.dll` through a generated import library.
-- **Android** (`dist/ObsessiveHeart-Vulkan.apk`, package
-  `com.obsessiveheart.vulkan`): pure `NativeActivity`, arm64-v8a native
-  library compiled with the official NDK clang, linking the system
-  `libvulkan.so` directly. No Java/Kotlin code at all.
-- **Shared renderer** (`native/vulkan/vulkan_app.cpp`): fullscreen
-  triangle + fragment-shader ray marching with push constants
-  (time/aspect). Windows uses the full `shaders/scene.frag`; Android
-  uses `shaders/scene-mobile.frag`, the same scene with reduced march
-  steps (primary 140→80, soft shadow 48→24, reflection 64→32) for
-  mobile GPUs.
-- **Honest version requirements**: the app requests Vulkan 1.0 — the
-  version guaranteed on Android API 26+ (the APK's minSdk) and on any
-  Windows driver with Vulkan support — then queries the physical
-  device's real API version and adapts. Vulkan 1.1+ is common, but
+- **Windows**: playable C# client + C++ core DLL, and a Win32 Vulkan
+  scene app (`VK_KHR_win32_surface`, embedded SPIR-V, zig cross-compile,
+  `vulkan-1.dll` import library).
+- **Linux** (first-class since v0.6.0): playable linux-x64 client +
+  `libyandere_core.so`, and a Vulkan scene app with an XCB window
+  (Wayland via XWayland). Verified running on the VM (interactive pty
+  session; Vulkan frames under Xvfb + Lavapipe 1.4.318).
+- **Android**: pure `NativeActivity` + Vulkan game APK — the C++ core
+  compiled for arm64 drives missions, dialogues, inventory,
+  relationships, brutality, and elimination, rendered as a Vulkan
+  tile map + HUD with touch controls. No Java/Kotlin, no WebView, no
+  ANGLE. Limits: turn-based movement, no save, no sound, arm64/landscape.
+- **Honest version requirements**: Vulkan apps request Vulkan 1.0
+  (guaranteed on Android API 26+ and on Windows/Linux Vulkan drivers)
+  and query the device's real API version. Vulkan 1.1+ is common;
   **Vulkan 1.4 is not guaranteed** on every device and is never assumed.
-  The Windows window title and the Android log show the version the
-  driver actually reports.
-- Rebuild with `builds/build-vulkan-windows.sh` and
-  `builds/build-vulkan-android.sh` (shared shader step:
-  `builds/build-vulkan-common.sh`).
+- Rebuild: `builds/build-windows.sh`, `builds/build-linux.sh`,
+  `builds/build-vulkan-windows.sh`, `builds/build-vulkan-android.sh`.

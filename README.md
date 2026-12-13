@@ -12,11 +12,16 @@ under the sakura before the obsession spirals out of control.
 
 ## Downloads
 
-- **Windows (.exe)**: download `YandereDemonia-Windows.zip` from the
-  **Releases** tab, extract it, and open `YandereDemonia.exe`
-  (self-contained, no .NET install needed).
-- **Android (.apk)**: download `YandereDemonia.apk` from **Releases** and
-  install it on your phone (Android 7.0+, allow unknown sources).
+Native only — **Windows, Linux, and Android** (the web/WebView version
+was removed in v0.6.0):
+
+- **Windows**: `YandereDemonia-Windows.zip` from **Releases**, extract,
+  open `YandereDemonia.exe` (self-contained, no .NET install needed).
+- **Linux**: `ObsessiveHeart-Linux.tar.gz`, extract, run
+  `./YandereDemonia` (x86_64, self-contained).
+- **Android**: `ObsessiveHeart-Android.apk` (Android 8.0+, arm64) — a
+  pure native NativeActivity + Vulkan game with the full C++ core inside.
+- Plus native Vulkan scene apps for Windows and Linux.
 
 Details and SHA-256 hashes live in `dist/README-DOWNLOADS.md`; build
 scripts are in `builds/`.
@@ -45,8 +50,8 @@ Legend: `Y` Yuna, `R` Ren, `r` rivals, `T` teacher, `H` heart, `L` locker,
 
 ## Missions (v0.4.0)
 
-8 missions across 3 days, identical in the C++ core, the APK, and the
-Windows client: first fragments, watching Ren, marked territory, hiding in
+8 missions across 3 days, identical in the C++ core on Windows, Linux,
+and Android: first fragments, watching Ren, marked territory, hiding in
 a locker, almost there, a quiet gift, the last fragment, and the confession
 under the sakura. The confession only unlocks on the last mission.
 
@@ -86,8 +91,11 @@ under the sakura. The confession only unlocks on the last mission.
   horns, wings, HUD).
 - `csharp/` — C# client that calls the C++ core via P/Invoke and presents
   the game in the terminal.
-- `builds/android/assets/game.html` — the same game as HTML5 inside the
-  Android WebView APK.
+- `native/vulkan/` — native Vulkan apps: Windows (Win32) and Linux (XCB)
+  scene renderers, and the Android NativeActivity game (core + Vulkan
+  HUD/map rendering, touch controls).
+- `builds/` — reproducible native build scripts for Windows, Linux, and
+  Android.
 - `tests/` — automated core tests.
 - `docs/design.md` — full-game vision and the road to realistic 3D graphics.
 

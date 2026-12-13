@@ -2,45 +2,72 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Yandere Demônia — Academia Sakura</title>
 <style>
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;background:#160a24;color:#ffe9f4;font-family:system-ui,sans-serif;overflow:hidden}
-  #wrap{max-width:560px;margin:0 auto;padding:10px}
-  h1{font-size:21px;margin:4px 0 2px;text-align:center;color:#ff7ab8}
-  #sub{text-align:center;font-size:13px;opacity:.85;margin-bottom:8px}
-  canvas{display:block;width:100%;border-radius:14px;background:#2b1745;box-shadow:0 8px 30px #0009}
-  #hud{display:flex;gap:8px;margin:8px 0;font-size:13px}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+  body{margin:0;background:radial-gradient(120% 100% at 50% 0%,#3b1658,#12071f 70%);
+       color:#ffe9f4;font-family:system-ui,sans-serif;overflow:hidden}
+  #wrap{max-width:580px;margin:0 auto;padding:8px 10px}
+  h1{font-size:21px;margin:2px 0 0;text-align:center;color:#ff8fc0;text-shadow:0 2px 14px #ff2e7e88}
+  #sub{text-align:center;font-size:12.5px;opacity:.88;margin:2px 0 7px}
+  #stage{position:relative}
+  canvas{display:block;width:100%;border-radius:14px;background:#241239;
+         box-shadow:0 10px 34px #000c,0 0 0 2px #ff2e7e44;touch-action:none}
+  #overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+           background:#12071fb8;border-radius:14px;text-align:center;padding:18px;z-index:3}
+  #overlay.show{display:flex}
+  #overlay .card{max-width:92%}
+  #overlay h2{margin:0 0 8px;color:#ff8fc0}
+  #overlay p{font-size:14px;line-height:1.45}
+  #hud{display:flex;gap:8px;margin:8px 0 2px;font-size:12.5px}
   .bar{flex:1}.track{height:10px;background:#3a2456;border-radius:99px;overflow:hidden}
   .fill{height:100%;transition:width .2s}
-  #msg{min-height:38px;text-align:center;font-size:14px}
-  #pad{display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:repeat(3,56px);
-       gap:6px;justify-content:center;margin-top:4px}
-  button{border:0;border-radius:14px;background:#47256e;color:#fff;font-size:24px;touch-action:manipulation}
-  button:active{background:#ff2e7e}
-  #act{background:#a31355;font-size:15px;font-weight:700}
+  #msg{min-height:36px;text-align:center;font-size:14px;padding-top:4px}
+  #pad{display:grid;grid-template-columns:repeat(3,74px);grid-template-rows:repeat(3,54px);
+       gap:6px;justify-content:center}
+  button{border:0;border-radius:14px;background:linear-gradient(180deg,#57307f,#3c1d5e);
+         color:#fff;font-size:23px;touch-action:manipulation;box-shadow:0 4px 0 #241239}
+  button:active{background:#ff2e7e;transform:translateY(2px);box-shadow:0 2px 0 #241239}
+  #act{background:linear-gradient(180deg,#d81b6a,#8f0f47);font-size:15px;font-weight:800}
+  #tools{display:flex;gap:6px;justify-content:center;margin-top:7px}
+  #tools button{font-size:13px;padding:8px 12px;border-radius:99px}
+  .big{background:linear-gradient(180deg,#ff4d94,#c2185b)!important;font-weight:800;
+       font-size:16px!important;padding:12px 22px;border-radius:99px}
 </style>
 </head>
 <body>
 <div id="wrap">
-  <h1>😈 Yandere Demônia 💗</h1>
+  <h1>😈 Yandere Demônia 💗 <small>v0.3.0</small></h1>
   <div id="sub">Yuna (21) caça 5 corações por Ren (22) na Academia Sakura.<br>
-  Fuja da Professora Kaede (T) e confesse com o botão 💌</div>
-  <canvas id="cv" width="560" height="360"></canvas>
+  Fuja da Professora Kaede e confesse com o botão 💌</div>
+  <div id="stage">
+    <canvas id="cv" width="840" height="480"></canvas>
+    <div id="overlay"><div class="card">
+      <h2 id="ovTitle"></h2><p id="ovText"></p>
+      <button class="big" id="ovBtn">Continuar</button>
+    </div></div>
+  </div>
   <div id="hud">
-    <div class="bar">Obsessão<div class="track"><div class="fill" id="obs" style="background:#ff2e7e"></div></div></div>
-    <div class="bar">Suspeita<div class="track"><div class="fill" id="sus" style="background:#ffc233"></div></div></div>
-    <div class="bar">Sanidade<div class="track"><div class="fill" id="san" style="background:#57d7ff"></div></div></div>
+    <div class="bar">💗 Obsessão<div class="track"><div class="fill" id="obs" style="background:#ff2e7e"></div></div></div>
+    <div class="bar">👀 Suspeita<div class="track"><div class="fill" id="sus" style="background:#ffc233"></div></div></div>
+    <div class="bar">🧠 Sanidade<div class="track"><div class="fill" id="san" style="background:#57d7ff"></div></div></div>
   </div>
   <div id="msg"></div>
   <div id="pad">
-    <span></span><button data-k="w">⬆️</button><span></span>
-    <button data-k="a">⬅️</button><button id="act">💌</button><button data-k="d">➡️</button>
-    <span></span><button data-k="s">⬇️</button><button id="dash">🦇</button>
+    <span></span><button data-k="w" aria-label="cima">⬆️</button><span></span>
+    <button data-k="a" aria-label="esquerda">⬅️</button><button id="act">💌</button><button data-k="d" aria-label="direita">➡️</button>
+    <span></span><button data-k="s" aria-label="baixo">⬇️</button><button id="dash">🦇</button>
+  </div>
+  <div id="tools">
+    <button id="pauseBtn">⏸️ Pausa</button>
+    <button id="helpBtn">❓ Ajuda</button>
+    <button id="soundBtn">🔊 Som</button>
+    <button id="restartBtn">↻ Reiniciar</button>
   </div>
 </div>
 <script>
+'use strict';
 const MAP=[
 "############################",
 "#......DD......DD......S...#",
@@ -58,96 +85,392 @@ const MAP=[
 "#..........................#",
 "#....S..........H......S...#",
 "############################"];
-const W=28,H=16,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
-let player,ren,teacher,rivals,hearts,obs,sus,san,tick,over,msg;
+const W=28,H=16,T=30,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let player,ren,teacher,rivals,hearts,obs,sus,san,tick,over,paused,msg,hidden,lastDir,dashCd,renDir,won;
+let soundOn=true,audio=null;
+const petals=Array.from({length:42},()=>({x:Math.random()*840,y:Math.random()*480,
+  s:2+Math.random()*4,v:.25+Math.random()*.7,ph:Math.random()*6.28}));
+
 function reset(){
-  player={x:2,y:13}; ren={x:23,y:3}; teacher={x:14,y:4,wp:0};
-  rivals=[{x:20,y:3,scared:false},{x:7,y:8,scared:false},{x:15,y:13,scared:false}];
+  player={x:2,y:13}; ren={x:23,y:3}; renDir=1;
+  teacher={x:14,y:4,wp:0,route:[[14,4],[24,4],[24,13],[4,13],[4,4]]};
+  rivals=[
+    {x:20,y:3,wp:0,scared:false,hair:'#7a4a21',dress:'#4d7fd6',route:[[20,3],[24,3],[24,8],[20,8]]},
+    {x:7,y:8,wp:0,scared:false,hair:'#d98bb8',dress:'#7d5fd0',route:[[7,8],[12,8],[12,13],[7,13]]},
+    {x:15,y:13,wp:0,scared:false,hair:'#3d2b5c',dress:'#3fa7a0',route:[[15,13],[21,13],[21,9],[15,9]]}];
   hearts=[{x:11,y:2},{x:25,y:6},{x:9,y:8},{x:3,y:11},{x:17,y:14}];
-  obs=35;sus=0;san=100;tick=0;over=false;
-  msg='Colete 5 fragmentos de coração 💗'; draw();
+  obs=35;sus=0;san=100;tick=0;over=false;won=false;paused=false;
+  hidden=false;lastDir='d';dashCd=0;
+  msg='Colete 5 fragmentos de coração 💗';
+  hideOverlay(); updateHud();
 }
 const tile=(x,y)=>(MAP[y]&&MAP[y][x])||'#';
 const walk=(x,y)=>tile(x,y)!=='#'&&tile(x,y)!=='D';
 const dist=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
-function step(k){
-  if(over){reset();return;}
-  tick++;
-  if(k==='e'){interact();}
-  else if(k==='q'){
-    for(let i=0;i<3&&walk(player.x+1,player.y);i++)player.x++;
-    san=Math.max(0,san-5);msg='Dash demoníaco! 🦇';
-  }else{
-    const d={w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}[k]; if(!d)return;
-    if(walk(player.x+d[0],player.y+d[1])){player.x+=d[0];player.y+=d[1];}
-    else msg='Parede da academia! Nem demônias atravessam concreto… ainda.';
-  }
-  const hi=hearts.findIndex(h=>h.x===player.x&&h.y===player.y);
-  if(hi>=0){hearts.splice(hi,1);obs=Math.min(100,obs+11);san=Math.min(100,san+8);
-    msg='Fragmento coletado! '+(5-hearts.length)+'/5 💗';}
-  if(tick%2===0)moveTeacher();
-  if(tick%3===0){if(ren.x<24)ren.x++;else if(ren.y<8)ren.y++;else{ren.x=23;ren.y=3;}}
-  if(dist(player,teacher)<=2){sus=Math.min(100,sus+24);
-    msg='A Professora Kaede viu chifres suspeitos! Fuja! 😱';}
-  else sus=Math.max(0,sus-4);
-  if(sus>=100){over=true;msg='PEGA! A professora confiscou os chifres. Toque para recomeçar.';}
-  if(obs>=100&&hearts.length>0){over=true;msg='Obsessão transbordou! Toque para recomeçar.';}
-  draw();
+function occupied(x,y,except){
+  if(player.x===x&&player.y===y)return true;
+  if(ren.x===x&&ren.y===y)return true;
+  if(except!==teacher&&teacher.x===x&&teacher.y===y)return true;
+  return rivals.some(r=>!r.scared&&except!==r&&r.x===x&&r.y===y);
 }
-function moveTeacher(){
-  const route=[[14,4],[24,4],[24,13],[4,13],[4,4]];
-  let t=route[teacher.wp];
-  if(teacher.x===t[0]&&teacher.y===t[1]){teacher.wp=(teacher.wp+1)%route.length;t=route[teacher.wp];}
-  let n={x:teacher.x+Math.sign(t[0]-teacher.x),y:teacher.y};
-  if(n.x===teacher.x)n.y+=Math.sign(t[1]-teacher.y);
-  if(walk(n.x,n.y)){teacher.x=n.x;teacher.y=n.y;}
+function beep(freq,dur=.09,type='sine',vol=.05){
+  if(!soundOn)return;
+  try{
+    audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+    if(audio.state==='suspended')audio.resume();
+    const o=audio.createOscillator(),g=audio.createGain();
+    o.type=type;o.frequency.value=freq;
+    g.gain.setValueAtTime(vol,audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+dur);
+    o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+dur);
+  }catch(e){/* som é opcional */}
+}
+const sfx={
+  move:()=>beep(320,.05,'triangle',.02),
+  heart:()=>{beep(880,.12);setTimeout(()=>beep(1320,.16),80);},
+  dash:()=>beep(180,.18,'sawtooth',.035),
+  scare:()=>beep(1200,.2,'square',.03),
+  bad:()=>beep(140,.3,'sawtooth',.05),
+  win:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.22),i*130))
+};
+function moveNpc(n){
+  if(n.scared)return;
+  let [tx,ty]=n.route[n.wp];
+  if(n.x===tx&&n.y===ty){n.wp=(n.wp+1)%n.route.length;[tx,ty]=n.route[n.wp];}
+  // BFS: contorna paredes/carteiras (antes a professora travava em (24,10)).
+  const key=(x,y)=>x+','+y,prev=new Map(),q=[[n.x,n.y]];
+  prev.set(key(n.x,n.y),null);
+  while(q.length){
+    const [cx,cy]=q.shift();
+    if(cx===tx&&cy===ty)break;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=cx+dx,ny=cy+dy;
+      if(prev.has(key(nx,ny))||!walk(nx,ny))continue;
+      if(occupied(nx,ny,n)&&!(nx===tx&&ny===ty))continue;
+      prev.set(key(nx,ny),[cx,cy]);q.push([nx,ny]);
+    }
+  }
+  if(!prev.has(key(tx,ty)))return;
+  let cur=[tx,ty];
+  while(prev.get(key(cur[0],cur[1]))&&
+        !(prev.get(key(cur[0],cur[1]))[0]===n.x&&prev.get(key(cur[0],cur[1]))[1]===n.y))
+    cur=prev.get(key(cur[0],cur[1]));
+  if(!occupied(cur[0],cur[1],n)){n.x=cur[0];n.y=cur[1];}
+}
+function endGame(win,text){
+  over=true;won=win;msg=text;
+  showOverlay(win?'🌸 FINAL BOM 💗':'💔 Fim de jogo',text,'Jogar de novo',reset);
+  win?sfx.win():sfx.bad(); updateHud();
 }
 function interact(){
   if(dist(player,ren)<=1){
-    if(hearts.length===0){over=true;msg='🌸 Sob a sakura, Yuna confessa… e Ren aceita! FINAL BOM 💗 Toque para jogar de novo.';}
-    else{obs=Math.min(100,obs+8);msg='Ren sorriu! Faltam '+hearts.length+' corações.';}
-    return;
+    if(hearts.length===0){
+      endGame(true,'Sob a sakura, Yuna confessa… e Ren aceita conhecer a verdadeira demônia!');
+      return true;
+    }
+    obs=Math.min(100,obs+8);
+    msg='Ren sorriu! Faltam '+hearts.length+' corações. 💗';sfx.heart();
+    return true;
   }
   for(const r of rivals)if(!r.scared&&dist(player,r)<=1){
     r.scared=true;san=Math.max(0,san-14);obs=Math.min(100,obs+7);
-    msg='A rival viu os olhos vermelhos e fugiu! 😈';return;
+    msg='A rival viu os olhos vermelhos e fugiu! 😈';sfx.scare();
+    return true;
+  }
+  if(tile(player.x,player.y)==='L'){
+    hidden=!hidden;
+    msg=hidden?'Yuna se escondeu no armário. A professora não a vê. 🚪':'Yuna saiu do armário.';
+    return true;
   }
   msg='Nada aqui… o rabinho demoníaco balança impaciente.';
+  return false;
 }
-function draw(){
-  const cw=cv.width/W,ch=cv.height/H;
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-    const t=tile(x,y);
-    ctx.fillStyle=t==='#'?'#241239':t==='D'?'#6b4423':t==='S'?'#ff9ec7':
-      t==='L'?'#8a6d1f':((x+y)%2?'#3c2260':'#44276b');
-    ctx.fillRect(x*cw,y*ch,cw,ch);
-    if(t==='S'){ctx.font='15px serif';ctx.fillText('🌸',x*cw+1,y*ch+16);}
+function step(k){
+  if(over||paused)return;
+  if(!'wasdeq'.includes(k))return; // input inválido não consome turno
+  tick++;
+  let important=false;
+  if(k==='e'){important=interact();if(over)return;}
+  else if(k==='q'){
+    if(dashCd>0){msg='Asas cansadas… dash em '+dashCd+' turno(s). 🦇';}
+    else{
+      const d={w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}[lastDir];
+      const sx=player.x,sy=player.y;
+      for(let i=0;i<3;i++){
+        const nx=player.x+d[0],ny=player.y+d[1];
+        if(!walk(nx,ny)||occupied(nx,ny))break;
+        player.x=nx;player.y=ny;
+      }
+      if(player.x===sx&&player.y===sy)msg='Dash bloqueado! Sem custo. 🧱';
+      else{dashCd=5;san=Math.max(0,san-5);hidden=false;msg='Dash demoníaco! 🦇';sfx.dash();}
+    }
+    important=true;
+  }else{
+    lastDir=k;
+    const d={w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}[k];
+    const nx=player.x+d[0],ny=player.y+d[1];
+    if(walk(nx,ny)&&!occupied(nx,ny)){
+      player.x=nx;player.y=ny;
+      if(tile(nx,ny)!=='L')hidden=false;
+      sfx.move();
+    }else if(occupied(nx,ny))msg='Alguém está no caminho! Use 💌 para interagir.';
+    else msg='Parede da academia! Nem demônias atravessam concreto… ainda.';
   }
-  const put=(p,e)=>{ctx.font='17px serif';ctx.fillText(e,p.x*cw,p.y*ch+17);};
-  hearts.forEach(h=>put(h,'💗'));
-  rivals.forEach(r=>{if(!r.scared)put(r,'👧');});
-  put(ren,'🧑'); put(teacher,'👩‍🏫'); put(player,'😈');
+  const hi=hearts.findIndex(h=>h.x===player.x&&h.y===player.y);
+  if(hi>=0){
+    hearts.splice(hi,1);obs=Math.min(100,obs+11);san=Math.min(100,san+8);
+    msg='Fragmento coletado! '+(5-hearts.length)+'/5 💗';important=true;sfx.heart();
+  }
+  if(tick%2===0){moveNpc(teacher);rivals.forEach(moveNpc);}
+  if(tick%3===0){ // Ren passeia e volta, sem teleporte
+    let nx=ren.x,ny=ren.y;
+    if(renDir>0){if(ren.x<24)nx++;else if(ren.y<8)ny++;else renDir=-1;}
+    else{if(ren.y>3)ny--;else if(ren.x>23)nx--;else renDir=1;}
+    if(walk(nx,ny)&&!occupied(nx,ny)) {ren.x=nx;ren.y=ny;}
+  }
+  let seen=false;
+  if(!hidden&&dist(player,teacher)<=2){
+    const mx=(player.x+teacher.x)>>1,my=(player.y+teacher.y)>>1;
+    seen=walk(mx,my); // sem visão através de parede
+  }
+  if(seen){
+    sus=Math.min(100,sus+24);
+    if(!important)msg='A Professora Kaede viu chifres suspeitos! Fuja ou esconda-se num armário (L)! 😱';
+  }else sus=Math.max(0,sus-4);
+  if(!hidden)for(const r of rivals)
+    if(!r.scared&&dist(player,r)<=1){san=Math.max(0,san-3);obs=Math.min(100,obs+2);}
+  if(san<=0){
+    san=35;obs=Math.min(100,obs+15);
+    if(!important)msg='A sanidade quebrou por um instante. Yuna respira e volta ao controle.';
+  }
+  if(dashCd>0)dashCd--;
+  if(sus>=100)endGame(false,'PEGA! A Professora Kaede confiscou os chifres da Yuna.');
+  else if(obs>=100&&hearts.length>0)endGame(false,'A obsessão transbordou e Yuna perdeu o controle!');
+  updateHud();
+}
+function updateHud(){
   document.getElementById('obs').style.width=obs+'%';
   document.getElementById('sus').style.width=sus+'%';
   document.getElementById('san').style.width=san+'%';
   document.getElementById('msg').textContent=msg;
 }
-document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>step(b.dataset.k));
-document.getElementById('act').onclick=()=>step('e');
-document.getElementById('dash').onclick=()=>step('q');
+/* ---------- desenho ---------- */
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+function ellipse(x,y,rx,ry,color){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,6.29);ctx.fill();}
+function heartShape(x,y,s,color){
+  ctx.fillStyle=color;ctx.beginPath();
+  ctx.moveTo(x,y+s*.9);
+  ctx.bezierCurveTo(x-s*1.3,y+s*.1,x-s*.75,y-s*.95,x,y-s*.3);
+  ctx.bezierCurveTo(x+s*.75,y-s*.95,x+s*1.3,y+s*.1,x,y+s*.9);
+  ctx.fill();
+}
+function drawGirl(cx,cy,o){
+  const bob=Math.sin(performance.now()/280+(o.phase||0))*1.6;
+  cy+=bob;
+  ellipse(cx,cy+13,13,4,'#00000055');                       // sombra
+  if(o.wings){                                               // asas de morcego
+    ctx.fillStyle='#3a1454';
+    for(const s of[-1,1]){
+      ctx.beginPath();
+      ctx.moveTo(cx+s*4,cy-6);
+      ctx.quadraticCurveTo(cx+s*24,cy-20,cx+s*27,cy-4);
+      ctx.quadraticCurveTo(cx+s*19,cy-2,cx+s*21,cy+7);
+      ctx.quadraticCurveTo(cx+s*12,cy+3,cx+s*5,cy+8);
+      ctx.closePath();ctx.fill();
+    }
+  }
+  ctx.fillStyle=o.dress;                                     // vestido/saia
+  ctx.beginPath();
+  ctx.moveTo(cx-6,cy-4);ctx.lineTo(cx+6,cy-4);
+  ctx.lineTo(cx+13,cy+13);ctx.quadraticCurveTo(cx,cy+17,cx-13,cy+13);
+  ctx.closePath();ctx.fill();
+  ctx.fillStyle='#fff';                                      // babado
+  for(let i=-2;i<=2;i++)ellipse(cx+i*5.4,cy+13.5,3,2.2,'#ffffff');
+  ctx.strokeStyle='#ffd9c4';ctx.lineWidth=4;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(cx-6,cy-2);ctx.lineTo(cx-12,cy+7);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx+6,cy-2);ctx.lineTo(cx+12,cy+7);ctx.stroke();
+  ellipse(cx,cy-14,10.5,11.5,'#ffe3d0');                     // rosto
+  ctx.fillStyle=o.hair;                                      // cabelo
+  ctx.beginPath();ctx.ellipse(cx,cy-19,11.5,9,0,Math.PI,0);ctx.fill();
+  rr(cx-12.5,cy-20,5,o.longHair?25:10,2.5);ctx.fill();
+  rr(cx+7.5,cy-20,5,o.longHair?25:10,2.5);ctx.fill();
+  for(let i=-1;i<=1;i++)ellipse(cx+i*6,cy-21,4.4,5,o.hair); // franja
+  if(o.horns){
+    ctx.fillStyle='#a31355';
+    for(const s of[-1,1]){
+      ctx.beginPath();
+      ctx.moveTo(cx+s*6,cy-25);ctx.quadraticCurveTo(cx+s*12,cy-34,cx+s*14,cy-38);
+      ctx.quadraticCurveTo(cx+s*9,cy-31,cx+s*10,cy-24);ctx.closePath();ctx.fill();
+    }
+  }
+  ellipse(cx-4,cy-13,1.9,3.1,o.eye||'#2b2140');              // olhos anime
+  ellipse(cx+4,cy-13,1.9,3.1,o.eye||'#2b2140');
+  ellipse(cx-3.4,cy-14.2,.7,1,'#fff');ellipse(cx+4.6,cy-14.2,.7,1,'#fff');
+  ellipse(cx-7,cy-9.5,2.6,1.5,'#ff9ebbaa');ellipse(cx+7,cy-9.5,2.6,1.5,'#ff9ebbaa');
+  heartShape(cx,cy-6.5,2.6,'#e91e63');                       // boquinha/laço
+  if(o.glasses){
+    ctx.strokeStyle='#222';ctx.lineWidth=1.4;
+    ctx.strokeRect(cx-8,cy-17,7,6);ctx.strokeRect(cx+1,cy-17,7,6);
+  }
+}
+function drawRen(cx,cy){
+  const bob=Math.sin(performance.now()/300+2)*1.4;cy+=bob;
+  ellipse(cx,cy+14,12,4,'#00000055');
+  ctx.fillStyle='#2c3e70';rr(cx-8,cy+2,6.5,12,2);ctx.fill();rr(cx+1.5,cy+2,6.5,12,2);ctx.fill();
+  ctx.fillStyle='#f4f6ff';rr(cx-9,cy-9,18,14,5);ctx.fill();
+  ctx.fillStyle='#3455a8';rr(cx-12,cy-9,6,15,3);ctx.fill();rr(cx+6,cy-9,6,15,3);ctx.fill();
+  ellipse(cx,cy-17,10,11,'#ffe3d0');
+  ctx.fillStyle='#241b38';
+  ctx.beginPath();ctx.ellipse(cx,cy-22,11,8,0,Math.PI,0);ctx.fill();
+  for(let i=-2;i<=2;i++){
+    ctx.beginPath();ctx.moveTo(cx+i*5-3,cy-26);ctx.lineTo(cx+i*5,cy-35);
+    ctx.lineTo(cx+i*5+3,cy-26);ctx.closePath();ctx.fill();
+  }
+  ellipse(cx-4,cy-16,1.8,2.8,'#2456c8');ellipse(cx+4,cy-16,1.8,2.8,'#2456c8');
+  ellipse(cx-3.4,cy-17.2,.7,1,'#fff');ellipse(cx+4.6,cy-17.2,.7,1,'#fff');
+  ellipse(cx-7,cy-12.5,2.4,1.4,'#ff9ebbaa');ellipse(cx+7,cy-12.5,2.4,1.4,'#ff9ebbaa');
+}
+function draw(){
+  const now=performance.now();
+  const grad=ctx.createLinearGradient(0,0,0,480);
+  grad.addColorStop(0,'#4a2a72');grad.addColorStop(1,'#2b1745');
+  ctx.fillStyle=grad;ctx.fillRect(0,0,840,480);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const t=tile(x,y),px=x*T,py=y*T;
+    if(t==='#'){
+      ctx.fillStyle='#1d0f33';ctx.fillRect(px,py,T,T);
+      ctx.fillStyle='#33205a';ctx.fillRect(px,py,T,7);
+      ctx.fillStyle='#ff8fc033';ctx.fillRect(px+3,py+11,10,5);ctx.fillRect(px+17,py+20,10,5);
+    }else{
+      ctx.fillStyle=(x+y)%2?'#51357c':'#5b3d88';ctx.fillRect(px,py,T,T);
+      ctx.fillStyle='#ffffff10';ctx.fillRect(px,py,T,2);
+      if(t==='D'){
+        ctx.fillStyle='#8a5a2b';rr(px+3,py+8,24,15,3);ctx.fill();
+        ctx.fillStyle='#b07a3f';rr(px+3,py+8,24,5,3);ctx.fill();
+        ctx.fillStyle='#fff';ctx.fillRect(px+8,py+15,9,6);
+      }else if(t==='L'){
+        ctx.fillStyle='#7c6414';rr(px+5,py+2,20,27,3);ctx.fill();
+        ctx.fillStyle='#a8891f';rr(px+8,py+5,14,9,2);ctx.fill();
+        ctx.fillStyle='#ffe9a8';ctx.fillRect(px+20,py+15,3,6);
+      }else if(t==='S'){
+        ctx.fillStyle='#5c3a21';ctx.fillRect(px+13,py+16,5,13);
+        ellipse(px+15,py+11,16,13,'#ff9ec7');
+        ellipse(px+6,py+15,10,8,'#ffb7d5');ellipse(px+24,py+15,10,8,'#ff8fbe');
+        ellipse(px+15,py+6,11,8,'#ffc7dd');
+      }
+    }
+  }
+  hearts.forEach((h,i)=>{
+    const s=8+Math.sin(now/240+i)*1.8;
+    heartShape(h.x*T+15,h.y*T+15,s,'#ff2e7e');
+    heartShape(h.x*T+12,h.y*T+11,s*.32,'#ffd1e6');
+  });
+  const sorted=[
+    ...rivals.filter(r=>!r.scared).map(r=>({y:r.y,f:()=>drawGirl(r.x*T+15,r.y*T+16,
+      {hair:r.hair,dress:r.dress,longHair:true,phase:r.x})})),
+    {y:ren.y,f:()=>drawRen(ren.x*T+15,ren.y*T+17)},
+    {y:teacher.y,f:()=>drawGirl(teacher.x*T+15,teacher.y*T+16,
+      {hair:'#20182e',dress:'#3d3d4d',longHair:false,glasses:true,phase:5})},
+    {y:player.y,f:()=>{if(!hidden)drawGirl(player.x*T+15,player.y*T+16,
+      {hair:'#17101f',dress:'#c2185b',longHair:true,horns:true,wings:true,eye:'#e91e63'});}}
+  ].sort((a,b)=>a.y-b.y);
+  sorted.forEach(o=>o.f());
+  if(hidden){
+    ctx.fillStyle='#ffe9a8';ctx.font='bold 13px system-ui';ctx.textAlign='center';
+    ctx.fillText('escondida 🚪',player.x*T+15,player.y*T-2);
+  }
+  if(sus>=55&&!over){ // alerta da professora
+    ctx.fillStyle='#ffc233';ctx.font='bold 20px system-ui';ctx.textAlign='center';
+    ctx.fillText('!',teacher.x*T+15,teacher.y*T-8+Math.sin(now/150)*2);
+  }
+  for(const p of petals){ // pétalas caindo
+    p.y+=p.v;p.x+=Math.sin(now/700+p.ph)*.35;
+    if(p.y>490){p.y=-8;p.x=Math.random()*840;}
+    ellipse(p.x,p.y,p.s,p.s*.55,'#ffb7d5aa');
+  }
+  requestAnimationFrame(draw);
+}
+/* ---------- overlay / ajuda / GPU ---------- */
+const overlay=document.getElementById('overlay');
+let overlayAction=null;
+function showOverlay(title,text,btn,action){
+  document.getElementById('ovTitle').textContent=title;
+  document.getElementById('ovText').innerHTML=text;
+  document.getElementById('ovBtn').textContent=btn;
+  overlayAction=action;overlay.classList.add('show');
+}
+function hideOverlay(){overlay.classList.remove('show');}
+document.getElementById('ovBtn').onclick=()=>{hideOverlay();if(overlayAction)overlayAction();};
+function gpuInfo(){
+  try{
+    const c=document.createElement('canvas');
+    const gl=c.getContext('webgl2')||c.getContext('webgl');
+    if(!gl)return 'WebGL não disponível neste WebView.';
+    const ext=gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+    const vendor=ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):gl.getParameter(gl.VENDOR);
+    return 'GPU: '+renderer+'<br>Fabricante: '+vendor+'<br>API do navegador: '+
+      (window.WebGL2RenderingContext&&gl instanceof WebGL2RenderingContext?'WebGL2':'WebGL1')+
+      ' ('+gl.getParameter(gl.VERSION)+')';
+  }catch(e){return 'Não foi possível detectar a GPU.';}
+}
+function showHelp(){
+  paused=true;
+  showOverlay('❓ Ajuda e créditos',
+    'Colete <b>5 corações</b> 💗 e confesse para o Ren com 💌.<br>'+
+    'Fuja da Professora Kaede; esconda-se num <b>armário (L)</b> com 💌.<br>'+
+    '🦇 é o dash na última direção (tem cooldown). Rivais fogem com 💌 de perto.<br><br>'+
+    '<b>API gráfica deste aparelho</b><br>'+gpuInfo()+'<br><br>'+
+    'No Android, o WebGL do navegador/WebView roda sobre <b>ANGLE</b>, que traduz '+
+    'OpenGL ES/WebGL para <b>Vulkan</b> na maioria dos aparelhos modernos. '+
+    'Vulkan nativo 1.4 não é garantido em todo Android — depende do driver do aparelho. '+
+    'Este APK usa canvas 2D acelerado; o renderizador Vulkan 1.4 ray-traced vive na versão PC.',
+    'Voltar ao jogo',()=>{paused=false;});
+}
+document.getElementById('helpBtn').onclick=showHelp;
+document.getElementById('pauseBtn').onclick=()=>{
+  if(over)return;
+  paused=true;
+  showOverlay('⏸️ Pausado','A Yuna está respirando fundo…','Continuar',()=>{paused=false;});
+};
+document.getElementById('restartBtn').onclick=()=>reset();
+document.getElementById('soundBtn').onclick=e=>{
+  soundOn=!soundOn;e.target.textContent=soundOn?'🔊 Som':'🔇 Som';
+  if(soundOn)sfx.heart();
+};
+/* ---------- entrada ---------- */
+document.querySelectorAll('[data-k]').forEach(b=>{
+  b.addEventListener('pointerdown',e=>{e.preventDefault();step(b.dataset.k);});
+});
+document.getElementById('act').addEventListener('pointerdown',e=>{e.preventDefault();step('e');});
+document.getElementById('dash').addEventListener('pointerdown',e=>{e.preventDefault();step('q');});
 addEventListener('keydown',e=>{
-  const k={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d',
-           w:'w',s:'s',a:'a',d:'d',e:'e',q:'q'}[e.key];
-  if(k)step(k);
+  const k=e.key.toLowerCase();
+  const map={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d',
+             w:'w',s:'s',a:'a',d:'d',e:'e',q:'q'};
+  if(map[k]){e.preventDefault();step(map[k]);}
+  else if(k==='p'||k==='escape')document.getElementById('pauseBtn').click();
+  else if(k==='h')showHelp();
+  else if(k==='r')reset();
 });
 let tx=0,ty=0;
-cv.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;});
+cv.addEventListener('touchstart',e=>{
+  tx=e.touches[0].clientX;ty=e.touches[0].clientY;e.preventDefault();
+},{passive:false});
 cv.addEventListener('touchend',e=>{
+  e.preventDefault();
   const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
-  if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<24){step('e');return;} // toque = interagir
   step(Math.abs(dx)>Math.abs(dy)?(dx>0?'d':'a'):(dy>0?'s':'w'));
-});
-reset();
+},{passive:false});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+function fitCanvas(){ // nitidez em telas de alta densidade
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=840*dpr;cv.height=480*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fitCanvas);
+fitCanvas();reset();requestAnimationFrame(draw);
 </script>
 </body>
 </html>

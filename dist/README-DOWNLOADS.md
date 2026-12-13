@@ -1,4 +1,4 @@
-# Downloads — Yandere Demônia
+# Downloads — Yandere Demônia v0.3.0
 
 ## Windows (.exe)
 
@@ -11,11 +11,11 @@
 4. Se o SmartScreen reclamar de "editor desconhecido", clique em
    **Mais informações → Executar assim mesmo** (sem assinatura digital paga).
 
-Controles: WASD/setas mover · E interagir · Q dash demoníaco · P screenshot · Esc sair.
+Controles: WASD/setas mover · E interagir/esconder · Q dash na última direção · P/F2 screenshot · H ajuda · Espaço pausa · R reiniciar · Esc sair.
 
 ## Android (.apk)
 
-**Arquivo:** `YandereDemonia.apk` (~13 KB, Android 7.0+)
+**Arquivo:** `YandereDemonia.apk` (~21 KB, Android 7.0+)
 
 1. Baixe o APK no celular e toque nele para instalar.
 2. Se o Android pedir, permita **instalar apps de fontes desconhecidas**
@@ -38,5 +38,21 @@ Scripts reproduzíveis em `builds/`:
 
 SHA-256 desta entrega:
 
-- `YandereDemonia-Windows.zip`: `13d0eb316c8a7c19b7b3528adc44687da39ba2d1d62e60e6ac440c2bbd5c4c72`
-- `YandereDemonia.apk`: `5a1c3439c7cd5ba39622e04632061cbad85ac9acd776425ccb7245298462a9fb`
+- `YandereDemonia-Windows.zip`: `b3fbdbaee419dc2b8bf14b42d2ad21fd4b51d2fd5268fb708af84974184e0735`
+- `YandereDemonia.apk`: `57c75a06e98157071c60b4f7f619eb53f9a40c664ed10c4e0e6c6ee552efeccf`
+
+
+## Changelog v0.3.0
+
+- Correções de bugs: professora/rivais não travam mais em paredes (pathfinding BFS),
+  dash vai na última direção com cooldown, vitória não vira derrota no mesmo turno,
+  Ren passeia sem teleporte, esconderijo no armário funciona, colisão com NPCs,
+  input inválido não consome turno.
+- APK: personagens desenhados em canvas (sem emoji), pétalas animadas, sons WebAudio,
+  telas de pausa/ajuda/vitória/derrota e detecção da GPU/API gráfica do aparelho
+  (WebGL sobre ANGLE/Vulkan na maioria dos Android modernos; Vulkan nativo 1.4
+  depende do driver — texto honesto na tela de ajuda).
+- Windows: ajuda (H), pausa, reiniciar (R), screenshot com carimbo de data em art/
+  ao lado do .exe, `--help` e erro amigável se a DLL estiver faltando.
+
+SHA-256 v0.3.0: APK `57c75a06e98157071c60b4f7f619eb53f9a40c664ed10c4e0e6c6ee552efeccf` · Windows `b3fbdbaee419dc2b8bf14b42d2ad21fd4b51d2fd5268fb708af84974184e0735`

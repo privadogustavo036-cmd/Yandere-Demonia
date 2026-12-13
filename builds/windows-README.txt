@@ -1,4 +1,4 @@
-YANDERE DEMÔNIA — Academia Sakura (Windows)
+YANDERE DEMÔNIA v0.3.0 — Academia Sakura (Windows)
 ============================================
 
 COMO JOGAR
@@ -10,9 +10,10 @@ COMO JOGAR
 CONTROLES
 - WASD ou setas: mover a Yuna
 - E: interagir / esconder no armário / confessar perto do Ren
-- Q: dash demoníaco
-- P: salvar screenshot (art/screenshot.ppm)
-- Esc: sair
+- Q: dash demoníaco (na última direção, com cooldown)
+- P ou F2: salvar screenshot em art/ ao lado do .exe
+- H: ajuda | Espaço: pausa | R: reiniciar | Esc: sair
+- YandereDemonia.exe --help: opções de linha de comando
 
 OBJETIVO
 Colete 5 fragmentos de coração, fuja da Professora Kaede, espante as

@@ -28,6 +28,11 @@ Controles:
 
 Legenda: `Y` Yuna, `R` Ren, `r` rivais, `T` professora, `H` coração, `L` armário, `S` sakura.
 
+## Blender + Canva
+
+- `blender/` — personagens modelados no **Blender 5.3** via script reproduzível (`build_scene.py`), cena em `yandere-demonia.blend`, modelos exportados em `blender/models/*.glb` (Yuna, Ren, rival) e render em `art/blender.png`. Pacote baixável na Release: `YandereDemonia-Modelos3D.zip`.
+- `art/canva-poster.png` — poster oficial criado no **Canva** a partir do screenshot Vulkan.
+
 ## Arquitetura
 
 - `native/` — núcleo em C++20: mapa da escola, IA/patrulhas, obsessão, suspeita, sanidade, vitória/derrota e renderizador de software 960×540 que desenha a cena anime (academia, sakuras, chifres, asas, HUD).

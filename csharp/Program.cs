@@ -55,13 +55,47 @@ internal static class Program
         Console.WriteLine($"Suspeita  {Bar(s.GetProperty("suspicion").GetInt32(), "93")}");
         Console.WriteLine($"Sanidade  {Bar(s.GetProperty("sanity").GetInt32(), "96")}");
         Console.WriteLine($"\n{s.GetProperty("message").GetString()}");
-        Console.WriteLine("\nWASD mover | E interagir/esconder | Q dash | P screenshot | Esc sair");
+        Console.WriteLine("\nWASD mover | E interagir/esconder | Q dash | P/F2 screenshot | H ajuda | Espaco pausa | R reiniciar | Esc sair");
         Console.WriteLine("Y=Yuna  R=Ren  r=rivais  T=professora  H=coração  L=armário  S=sakura");
+    }
+
+    private static void ShowHelp()
+    {
+        Console.Clear();
+        Console.WriteLine("YANDERE DEMONIA v0.3.0 — AJUDA");
+        Console.WriteLine("Objetivo: colete 5 coracoes e confesse para o Ren com E.");
+        Console.WriteLine("Fuja da Professora Kaede; esconda-se num armario (L) com E.");
+        Console.WriteLine("Espante rivais com E de perto. Q = dash na ultima direcao.");
+        Console.WriteLine("P ou F2 salva screenshot em art/ ao lado do executavel.");
+        Console.WriteLine("R reinicia, Espaco pausa, Esc sai. Pressione qualquer tecla...");
+        Console.ReadKey(true);
+    }
+
+    private static string SaveScreenshot(IntPtr game)
+    {
+        string dir = Path.Combine(AppContext.BaseDirectory, "art");
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, $"screenshot-{DateTime.Now:yyyyMMdd-HHmmss}.ppm");
+        return Native.yd_render_ppm(game, path) == 1 ? path : "";
     }
 
     private static int Main(string[] args)
     {
-        IntPtr game = Native.yd_create();
+        if (args.Contains("--help") || args.Contains("-h"))
+        {
+            Console.WriteLine("Yandere Demonia v0.3.0");
+            Console.WriteLine("Uso: YandereDemonia [--demo] [--render caminho.ppm]");
+            Console.WriteLine("Sem argumentos: joga no terminal (WASD/E/Q, H ajuda).");
+            return 0;
+        }
+        IntPtr game;
+        try { game = Native.yd_create(); }
+        catch (DllNotFoundException)
+        {
+            Console.WriteLine("Erro: yandere_core.dll nao encontrada.");
+            Console.WriteLine("Mantenha yandere_core.dll na mesma pasta do YandereDemonia.exe.");
+            return 2;
+        }
         try
         {
             if (args.Contains("--demo") || args.Contains("--render"))
@@ -75,23 +109,53 @@ internal static class Program
                 Console.WriteLine(ok == 1 ? $"Screenshot renderizado pelo C++: {path}" : "Falha ao renderizar screenshot.");
                 return ok == 1 ? 0 : 1;
             }
+            if (Console.IsInputRedirected)
+            {
+                Console.WriteLine("Este jogo precisa de um terminal interativo. Use --help.");
+                return 2;
+            }
 
+            string? notice = null;
             while (true)
             {
                 Draw(game);
+                if (notice != null) { Console.WriteLine(notice); notice = null; }
                 using var doc = JsonDocument.Parse(Native.State(game));
-                if (doc.RootElement.GetProperty("status").GetString() != "playing")
+                string status = doc.RootElement.GetProperty("status").GetString() ?? "playing";
+                if (status != "playing")
                 {
-                    Console.WriteLine("\nFIM DE JOGO. Pressione qualquer tecla.");
-                    Console.ReadKey(true);
+                    Console.WriteLine(status == "won"
+                        ? "\nFINAL BOM: Ren aceitou a demonia. R = jogar de novo, Esc = sair."
+                        : "\nFIM DE JOGO. R = tentar de novo, Esc = sair.");
+                    var endKey = Console.ReadKey(true).Key;
+                    if (endKey == ConsoleKey.R)
+                    {
+                        Native.yd_destroy(game);
+                        game = Native.yd_create();
+                        continue;
+                    }
                     break;
                 }
                 var key = Console.ReadKey(true).Key;
                 if (key == ConsoleKey.Escape) break;
-                if (key == ConsoleKey.P)
+                if (key == ConsoleKey.H || key == ConsoleKey.F1) { ShowHelp(); continue; }
+                if (key == ConsoleKey.Spacebar)
                 {
-                    Directory.CreateDirectory("art");
-                    Native.yd_render_ppm(game, "art/screenshot.ppm");
+                    Console.WriteLine("\nPAUSADO. Pressione qualquer tecla para continuar...");
+                    Console.ReadKey(true);
+                    continue;
+                }
+                if (key == ConsoleKey.R)
+                {
+                    Native.yd_destroy(game);
+                    game = Native.yd_create();
+                    notice = "Jogo reiniciado.";
+                    continue;
+                }
+                if (key == ConsoleKey.P || key == ConsoleKey.F2)
+                {
+                    string shot = SaveScreenshot(game);
+                    notice = shot.Length > 0 ? $"Screenshot salvo: {shot}" : "Falha ao salvar screenshot.";
                     continue;
                 }
                 char input = key switch

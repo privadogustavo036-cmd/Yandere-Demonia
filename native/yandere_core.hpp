@@ -47,6 +47,8 @@ private:
     int sanity_ = 100;
     int tick_ = 0;
     int dashCooldown_ = 0;
+    char lastDirection_ = 'd';
+    int senpaiDirection_ = 1;
     bool hidden_ = false;
     std::string message_ = "Yuna, a demonia, entrou na Academia Sakura. Colete 5 fragmentos de coracao.";
 
@@ -56,7 +58,8 @@ private:
     void interact();
     void dash(char direction);
     void collectIfNeeded();
-    void updateDanger();
+    void updateDanger(bool importantMessage);
+    bool occupied(Vec p, const Npc* except = nullptr) const;
 };
 
 } // namespace yd

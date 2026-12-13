@@ -4,13 +4,19 @@
 #include <cmath>
 #include <fstream>
 #include <sstream>
+#include <queue>
+#include <set>
 
 namespace yd {
 namespace {
 int dist(Vec a, Vec b) { return std::abs(a.x-b.x)+std::abs(a.y-b.y); }
 std::string esc(const std::string& s) {
     std::string out;
-    for(char c:s){ if(c=='"'||c=='\\') out+='\\'; out+=c; }
+    for(char c:s){
+        if(c=='"'||c=='\\') out+='\\';
+        if((unsigned char)c<0x20){ out+=' '; continue; }
+        out+=c;
+    }
     return out;
 }
 struct Color{uint8_t r,g,b;};
@@ -88,14 +94,52 @@ char Game::tile(Vec p) const {
     return map_[p.y][p.x];
 }
 bool Game::walkable(Vec p) const { char t=tile(p); return t!='#'&&t!='D'; }
+bool Game::occupied(Vec p, const Npc* except) const {
+    if(p.x==player_.x&&p.y==player_.y) return true;
+    if(p.x==senpai_.x&&p.y==senpai_.y) return true;
+    if(except!=&teacher_&&p.x==teacher_.pos.x&&p.y==teacher_.pos.y) return true;
+    for(auto& r:rivals_) if(!r.scared&&except!=&r&&p.x==r.pos.x&&p.y==r.pos.y) return true;
+    return false;
+}
 void Game::moveNpc(Npc& n){
     if(n.scared || n.route.empty()) return;
     Vec target=n.route[n.waypoint];
-    if(n.pos.x==target.x&&n.pos.y==target.y){ n.waypoint=(n.waypoint+1)%n.route.size(); target=n.route[n.waypoint]; }
-    Vec next=n.pos;
-    if(next.x<target.x) next.x++; else if(next.x>target.x) next.x--;
-    else if(next.y<target.y) next.y++; else if(next.y>target.y) next.y--;
-    if(walkable(next)) n.pos=next;
+    if(n.pos.x==target.x&&n.pos.y==target.y){
+        n.waypoint=(n.waypoint+1)%n.route.size();
+        target=n.route[n.waypoint];
+    }
+    // BFS: NPCs contornam paredes/carteiras em vez de travar para sempre
+    // (antes a professora ficava presa em (24,10) contra a parede da linha 11).
+    std::queue<Vec> q;
+    std::set<std::pair<int,int>> seen;
+    std::vector<std::pair<Vec,Vec>> parent; // (no, pai)
+    q.push(n.pos); seen.insert({n.pos.x,n.pos.y});
+    auto findParent=[&](Vec v)->Vec{
+        for(auto& pr:parent) if(pr.first.x==v.x&&pr.first.y==v.y) return pr.second;
+        return v;
+    };
+    bool found=false;
+    while(!q.empty()&&!found){
+        Vec cur=q.front(); q.pop();
+        const Vec dirs[4]={{1,0},{-1,0},{0,1},{0,-1}};
+        for(Vec d:dirs){
+            Vec nxt{cur.x+d.x,cur.y+d.y};
+            if(seen.count({nxt.x,nxt.y})||!walkable(nxt)) continue;
+            if(occupied(nxt,&n)&&!(nxt.x==target.x&&nxt.y==target.y)) continue;
+            seen.insert({nxt.x,nxt.y});
+            parent.push_back({nxt,cur});
+            if(nxt.x==target.x&&nxt.y==target.y){ found=true; break; }
+            q.push(nxt);
+        }
+    }
+    if(!found) return;
+    Vec step=target;
+    while(!(findParent(step).x==n.pos.x&&findParent(step).y==n.pos.y)){
+        Vec par=findParent(step);
+        if(par.x==step.x&&par.y==step.y) return;
+        step=par;
+    }
+    if(!occupied(step,&n)) n.pos=step;
 }
 void Game::collectIfNeeded(){
     auto it=std::find_if(heartItems_.begin(),heartItems_.end(),[&](Vec p){return p.x==player_.x&&p.y==player_.y;});
@@ -122,40 +166,77 @@ void Game::dash(char dir){
     if(dashCooldown_>0){ message_="Asas cansadas. Espere o cooldown do dash demoniaco."; return; }
     Vec d{0,0};
     if(dir=='w')d.y=-1; if(dir=='s')d.y=1; if(dir=='a')d.x=-1; if(dir=='d')d.x=1;
-    for(int i=0;i<3;i++){ Vec n{player_.x+d.x,player_.y+d.y}; if(!walkable(n))break; player_=n; }
+    Vec start=player_;
+    for(int i=0;i<3;i++){ Vec n{player_.x+d.x,player_.y+d.y}; if(!walkable(n)||occupied(n))break; player_=n; }
+    if(player_.x==start.x&&player_.y==start.y){
+        message_="Dash bloqueado! Sem custo de sanidade nem cooldown.";
+        return;
+    }
     dashCooldown_=5; sanity_=std::max(0,sanity_-5); hidden_=false;
     message_="Dash demoniaco! Petalas negras explodem pelo corredor.";
 }
-void Game::updateDanger(){
+void Game::updateDanger(bool importantMessage){
+    bool seenByTeacher=false;
     if(!hidden_&&dist(player_,teacher_.pos)<=2){
+        // Sem visao atraves de parede: o tile do meio precisa ser livre.
+        Vec mid{(player_.x+teacher_.pos.x)/2,(player_.y+teacher_.pos.y)/2};
+        seenByTeacher=walkable(mid);
+    }
+    if(seenByTeacher){
         suspicion_=std::min(100,suspicion_+24);
-        message_="A Professora Kaede percebeu chifres suspeitos. Fuja ou se esconda num armario (L).";
+        if(!importantMessage)
+            message_="A Professora Kaede percebeu chifres suspeitos. Fuja ou se esconda num armario (L).";
     } else suspicion_=std::max(0,suspicion_-4);
-    for(auto& r:rivals_) if(!r.scared&&dist(player_,r.pos)<=1){ sanity_=std::max(0,sanity_-3); obsession_=std::min(100,obsession_+2); }
+    if(!hidden_) for(auto& r:rivals_) if(!r.scared&&dist(player_,r.pos)<=1){
+        sanity_=std::max(0,sanity_-3); obsession_=std::min(100,obsession_+2);
+    }
+    if(sanity_<=0){
+        sanity_=35; obsession_=std::min(100,obsession_+15);
+        if(!importantMessage) message_="A sanidade quebrou por um instante. Yuna respira e volta ao controle.";
+    }
     if(suspicion_>=100) status_=Status::Caught;
-    if(obsession_>=100&&hearts_<5) status_=Status::ObsessionOverflow;
-    if(sanity_<=0){ sanity_=35; obsession_=std::min(100,obsession_+15); message_="A sanidade quebrou por um instante. Yuna respira e volta ao controle."; }
+    else if(obsession_>=100&&hearts_<5) status_=Status::ObsessionOverflow;
 }
 void Game::step(char input){
     if(status_!=Status::Playing) return;
     if(input>='A'&&input<='Z') input=char(input-'A'+'a');
+    if(input!='w'&&input!='a'&&input!='s'&&input!='d'&&input!='e'&&input!='q'){
+        // Input invalido nao consome turno nem cooldown (bug corrigido).
+        message_="Use WASD, E interagir, Q dash demoniaco.";
+        return;
+    }
     tick_++;
-    if(dashCooldown_>0)dashCooldown_--;
-    if(input=='e'){ interact(); }
-    else if(input=='q'){ /* dash uses last simple direction: right if possible */ dash('d'); }
-    else {
+    bool important=false;
+    if(input=='e'){
+        interact();
+        important=true;
+        if(status_==Status::Won) return; // vitoria nao pode virar derrota no mesmo turno
+    } else if(input=='q'){
+        dash(lastDirection_); // dash na ultima direcao, nao sempre para a direita
+        important=true;
+    } else {
+        lastDirection_=input;
         Vec n=player_;
-        if(input=='w')n.y--; else if(input=='s')n.y++; else if(input=='a')n.x--; else if(input=='d')n.x++;
-        else { message_="Use WASD, E interagir, Q dash demoniaco."; return; }
-        if(walkable(n)){ player_=n; hidden_=tile(player_)=='L'&&hidden_; }
+        if(input=='w')n.y--; else if(input=='s')n.y++; else if(input=='a')n.x--; else n.x++;
+        if(walkable(n)&&!occupied(n)){
+            player_=n;
+            if(tile(player_)!='L') hidden_=false;
+        } else if(occupied(n)) message_="Alguem esta no caminho! Use E para interagir.";
         else message_="Parede da academia. Nem demonias atravessam concreto... ainda.";
     }
+    int heartsBefore=hearts_;
     collectIfNeeded();
+    if(hearts_>heartsBefore) important=true;
     if(tick_%2==0){ moveNpc(teacher_); for(auto&r:rivals_)moveNpc(r); }
     if(tick_%3==0){
-        if(senpai_.x<24)senpai_.x++; else if(senpai_.y<8)senpai_.y++; else senpai_={23,3};
+        // Ren passeia e volta; nada de teleporte para o inicio da rota.
+        Vec next=senpai_;
+        if(senpaiDirection_>0){ if(senpai_.x<24)next.x++; else if(senpai_.y<8)next.y++; else senpaiDirection_=-1; }
+        else { if(senpai_.y>3)next.y--; else if(senpai_.x>23)next.x--; else senpaiDirection_=1; }
+        if(walkable(next)&&!occupied(next)) senpai_=next;
     }
-    updateDanger();
+    updateDanger(important);
+    if(dashCooldown_>0)dashCooldown_--;
 }
 std::string Game::mapText() const {
     auto rows=map_;
@@ -176,6 +257,7 @@ std::string Game::stateJson() const {
      <<",\"hearts\":"<<hearts_<<",\"obsession\":"<<obsession_
      <<",\"suspicion\":"<<suspicion_<<",\"sanity\":"<<sanity_
      <<",\"hidden\":"<<(hidden_?"true":"false")
+     <<",\"dash_cooldown\":"<<dashCooldown_
      <<",\"message\":\""<<esc(message_)<<"\"}";
     return o.str();
 }
@@ -232,12 +314,12 @@ bool Game::renderPpm(const std::string& path) const {
 extern "C" {
 void* yd_create(){ return new yd::Game(); }
 void yd_destroy(void* g){ delete static_cast<yd::Game*>(g); }
-void yd_step(void* g,char input){ static_cast<yd::Game*>(g)->step(input); }
+void yd_step(void* g,char input){ if(g) static_cast<yd::Game*>(g)->step(input); }
 const char* yd_state_json(void* g){
-    static thread_local std::string s; s=static_cast<yd::Game*>(g)->stateJson(); return s.c_str();
+    static thread_local std::string s; s=g?static_cast<yd::Game*>(g)->stateJson():"{}"; return s.c_str();
 }
 const char* yd_map_text(void* g){
-    static thread_local std::string s; s=static_cast<yd::Game*>(g)->mapText(); return s.c_str();
+    static thread_local std::string s; s=g?static_cast<yd::Game*>(g)->mapText():""; return s.c_str();
 }
-int yd_render_ppm(void* g,const char* path){ return static_cast<yd::Game*>(g)->renderPpm(path)?1:0; }
+int yd_render_ppm(void* g,const char* path){ return (g&&path&&static_cast<yd::Game*>(g)->renderPpm(path))?1:0; }
 }

@@ -1,4 +1,4 @@
-# Downloads — Yandere Demônia v0.3.0
+# Downloads — Yandere Demônia v0.4.0
 
 ## Windows (.exe)
 
@@ -24,8 +24,8 @@ Controles: WASD/setas mover · E interagir/esconder · Q dash na última direç�
    ou deslizando o dedo sobre o mapa.
 
 O APK é assinado com chave debug (não é build de Play Store) e contém uma
-versão jogável HTML5 do jogo dentro de um WebView — mesma missão: coletar
-5 corações, fugir da Professora Kaede e confessar para o Ren.
+versão jogável HTML5 do jogo dentro de um WebView — com o mesmo sistema
+de missões dos Dias 1 a 3 da versão PC.
 
 ## Como foram gerados
 
@@ -38,9 +38,22 @@ Scripts reproduzíveis em `builds/`:
 
 SHA-256 desta entrega:
 
-- `YandereDemonia-Windows.zip`: `b3fbdbaee419dc2b8bf14b42d2ad21fd4b51d2fd5268fb708af84974184e0735`
-- `YandereDemonia.apk`: `57c75a06e98157071c60b4f7f619eb53f9a40c664ed10c4e0e6c6ee552efeccf`
+- `YandereDemonia-Windows.zip`: `bd964e1ed8003deed1c6e837fbb52bcd7ddac5ca9f2365a2d8fc55c9f9d8f9ba`
+- `YandereDemonia.apk`: `06c74e05fbf241bc27606f8c39bea8f31bc8d87d2bd24b43e95545f824400429`
 
+
+## Changelog v0.4.0
+
+- **Sistema de missões**: 8 missões em 3 dias, idênticas no PC e no Android —
+  coletar corações, observar o Ren sem ser vista, espantar rival,
+  esconder-se no armário, entregar um presente e confessar sob a sakura.
+  Painel da missão atual na tela, recompensas de sanidade/obsessão e
+  confissão liberada só na última missão.
+- Tom menos caricatura: uniforme sailor branco/marinho com laço vermelho,
+  pátio claro com fonte e sakuras no APK.
+- APK versionCode 3 / 0.4.0; cliente Windows mostra a missão atual.
+
+SHA-256 v0.4.0: APK `06c74e05fbf241bc27606f8c39bea8f31bc8d87d2bd24b43e95545f824400429` · Windows `bd964e1ed8003deed1c6e837fbb52bcd7ddac5ca9f2365a2d8fc55c9f9d8f9ba`
 
 ## Changelog v0.3.0
 

@@ -8,6 +8,16 @@ namespace yd {
 struct Vec { int x = 0; int y = 0; };
 enum class Status { Playing, Won, Caught, ObsessionOverflow };
 
+struct Mission {
+    const char* id;
+    int day;
+    const char* title;
+    const char* objective;
+    int target;
+    int rewardSanity;
+    int rewardObsession; // aplicado como reducao da obsessao
+};
+
 struct Npc {
     std::string name;
     Vec pos;
@@ -31,6 +41,11 @@ public:
     int suspicion() const { return suspicion_; }
     int sanity() const { return sanity_; }
     int tick() const { return tick_; }
+    int missionIndex() const { return missionIndex_; }
+    int missionProgress() const;
+    int missionsCompleted() const { return missionsCompleted_; }
+    const Mission& currentMission() const;
+    static const std::vector<Mission>& missions();
     const std::string& message() const { return message_; }
 
 private:
@@ -50,7 +65,13 @@ private:
     char lastDirection_ = 'd';
     int senpaiDirection_ = 1;
     bool hidden_ = false;
-    std::string message_ = "Yuna, a demonia, entrou na Academia Sakura. Colete 5 fragmentos de coracao.";
+    int missionIndex_ = 0;
+    int missionsCompleted_ = 0;
+    int observeTurns_ = 0;
+    int hideTurns_ = 0;
+    bool giftGiven_ = false;
+    bool seenByTeacher_ = false;
+    std::string message_ = "Dia 1 na Academia Sakura. Missao: colete 2 fragmentos de coracao.";
 
     bool walkable(Vec p) const;
     char tile(Vec p) const;
@@ -60,6 +81,7 @@ private:
     void collectIfNeeded();
     void updateDanger(bool importantMessage);
     bool occupied(Vec p, const Npc* except = nullptr) const;
+    void updateMissions();
 };
 
 } // namespace yd

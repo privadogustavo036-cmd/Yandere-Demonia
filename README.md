@@ -1,4 +1,4 @@
-# Yandere Demônia — Academia Sakura
+# Coração Obsessivo: Academia Sakura
 
 Protótipo jogável em **C++20 + C#/.NET 10**, criado para o Gustavo.
 

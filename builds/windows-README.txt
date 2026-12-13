@@ -1,4 +1,4 @@
-YANDERE DEMÔNIA v0.3.0 — Academia Sakura (Windows)
+YANDERE DEMÔNIA v0.4.0 — Academia Sakura (Windows)
 ============================================
 
 COMO JOGAR
@@ -15,10 +15,11 @@ CONTROLES
 - H: ajuda | Espaço: pausa | R: reiniciar | Esc: sair
 - YandereDemonia.exe --help: opções de linha de comando
 
-OBJETIVO
-Colete 5 fragmentos de coração, fuja da Professora Kaede, espante as
-rivais e confesse seu amor pelo Ren sob a sakura — antes que a
-obsessão saia do controle!
+OBJETIVO — MISSÕES (Dias 1 a 3)
+Cumpra as 8 missões mostradas no painel: coletar corações, observar o
+Ren sem ser vista, espantar uma rival, esconder-se no armário, entregar
+um presente e, por fim, confessar sob a sakura — antes que a obsessão
+saia do controle!
 
 Se o Windows SmartScreen reclamar ("editor desconhecido"), clique em
 "Mais informações" > "Executar assim mesmo". O jogo não tem assinatura

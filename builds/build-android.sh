@@ -51,7 +51,7 @@ echo "Empacotando APK (aapt2)..."
   --manifest builds/android/AndroidManifest.xml \
   -A builds/android/assets \
   --min-sdk-version 24 --target-sdk-version 35 \
-  --version-code 2 --version-name "0.3.0"
+  --version-code 3 --version-name "0.4.0"
 (cd "$WORK/dex" && zip -q "$WORK/unsigned.apk" classes.dex)
 
 echo "Alinhando e assinando (chave debug)..."

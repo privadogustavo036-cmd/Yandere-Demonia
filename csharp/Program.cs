@@ -51,6 +51,12 @@ internal static class Program
             Console.WriteLine();
         }
         Console.WriteLine($"Corações: {s.GetProperty("hearts")}/5   Turno: {s.GetProperty("tick")}");
+        if (s.TryGetProperty("mission", out var mission))
+        {
+            Console.WriteLine($"\u001b[96mMissao (Dia {mission.GetProperty("day")}) {mission.GetProperty("completed")}/8: " +
+                $"{mission.GetProperty("title").GetString()} — {mission.GetProperty("objective").GetString()} " +
+                $"[{mission.GetProperty("progress")}/{mission.GetProperty("target")}]\u001b[0m");
+        }
         Console.WriteLine($"Obsessão  {Bar(s.GetProperty("obsession").GetInt32(), "95")}");
         Console.WriteLine($"Suspeita  {Bar(s.GetProperty("suspicion").GetInt32(), "93")}");
         Console.WriteLine($"Sanidade  {Bar(s.GetProperty("sanity").GetInt32(), "96")}");
@@ -62,8 +68,10 @@ internal static class Program
     private static void ShowHelp()
     {
         Console.Clear();
-        Console.WriteLine("YANDERE DEMONIA v0.3.0 — AJUDA");
-        Console.WriteLine("Objetivo: colete 5 coracoes e confesse para o Ren com E.");
+        Console.WriteLine("YANDERE DEMONIA v0.4.0 — AJUDA");
+        Console.WriteLine("Objetivo: cumpra as 8 missoes dos Dias 1-3 (painel na tela).");
+        Console.WriteLine("Colete coracoes, observe o Ren, espante rivais, esconda-se,");
+        Console.WriteLine("entregue um presente e confesse sob a sakura com E.");
         Console.WriteLine("Fuja da Professora Kaede; esconda-se num armario (L) com E.");
         Console.WriteLine("Espante rivais com E de perto. Q = dash na ultima direcao.");
         Console.WriteLine("P ou F2 salva screenshot em art/ ao lado do executavel.");
@@ -83,7 +91,7 @@ internal static class Program
     {
         if (args.Contains("--help") || args.Contains("-h"))
         {
-            Console.WriteLine("Yandere Demonia v0.3.0");
+            Console.WriteLine("Yandere Demonia v0.4.0");
             Console.WriteLine("Uso: YandereDemonia [--demo] [--render caminho.ppm]");
             Console.WriteLine("Sem argumentos: joga no terminal (WASD/E/Q, H ajuda).");
             return 0;

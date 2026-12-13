@@ -89,6 +89,54 @@ Game::Game() {
     };
     teacher_={"Professora Kaede",{14,4},{{14,4},{24,4},{24,13},{4,13},{4,4}},0,false};
 }
+const std::vector<Mission>& Game::missions(){
+    static const std::vector<Mission> defs={
+        {"dia1_coracoes",1,"Primeiros fragmentos","Colete 2 fragmentos de coracao",2,8,4},
+        {"dia1_observar",1,"De olho no Ren","Observe o Ren de perto (2-3 casas) por 3 turnos sem a professora ver",3,10,4},
+        {"dia2_rival",2,"Territorio marcado","Espante 1 rival chegando perto e usando E",1,8,6},
+        {"dia2_armario",2,"Sombra no armario","Esconda-se num armario (L + E) por 3 turnos",3,12,4},
+        {"dia2_coracoes",2,"Quase la","Colete 4 fragmentos de coracao no total",4,8,4},
+        {"dia3_presente",3,"Um presente discreto","Entregue um presente ao Ren (E perto dele, com 4+ coracoes)",1,14,8},
+        {"dia3_coracao_final",3,"O ultimo fragmento","Colete o 5o fragmento de coracao",5,10,4},
+        {"dia3_confessar",3,"Sob a sakura","Confesse-se ao Ren com E",1,0,0},
+    };
+    return defs;
+}
+const Mission& Game::currentMission() const { return missions()[missionIndex_]; }
+int Game::missionProgress() const {
+    switch(missionIndex_){
+        case 0: return std::min(hearts_,2);
+        case 1: return std::min(observeTurns_,3);
+        case 2: {
+            int scared=0; for(auto& r:rivals_) if(r.scared) scared++;
+            return std::min(scared,1);
+        }
+        case 3: return std::min(hideTurns_,3);
+        case 4: return std::min(hearts_,4);
+        case 5: return giftGiven_?1:0;
+        case 6: return std::min(hearts_,5);
+        default: return status_==Status::Won?1:0;
+    }
+}
+void Game::updateMissions(){
+    if(status_!=Status::Playing) return;
+    // Contadores das missoes de permanencia (so contam na missao atual).
+    if(missionIndex_==1){
+        int d=dist(player_,senpai_);
+        if(d>=2&&d<=3&&!seenByTeacher_) observeTurns_++;
+        else if(seenByTeacher_&&observeTurns_>0) observeTurns_--;
+    }
+    if(missionIndex_==3&&hidden_) hideTurns_++;
+    while(missionIndex_<7&&missionProgress()>=currentMission().target){
+        const Mission& done=currentMission();
+        sanity_=std::min(100,sanity_+done.rewardSanity);
+        obsession_=std::max(0,obsession_-done.rewardObsession);
+        missionsCompleted_++;
+        missionIndex_++;
+        message_+=" Missao cumprida: "+std::string(done.title)+"! Nova missao (Dia "+
+                  std::to_string(currentMission().day)+"): "+currentMission().objective+".";
+    }
+}
 char Game::tile(Vec p) const {
     if(p.y<0||p.y>=(int)map_.size()||p.x<0||p.x>=(int)map_[p.y].size()) return '#';
     return map_[p.y][p.x];
@@ -150,8 +198,19 @@ void Game::collectIfNeeded(){
 }
 void Game::interact(){
     if(dist(player_,senpai_)<=1){
-        if(hearts_>=5){ status_=Status::Won; message_="Sob a sakura, Yuna confessa. Ren aceita conhecer a verdadeira demonia."; }
-        else { obsession_=std::min(100,obsession_+8); message_="Ren sorri. Yuna precisa de 5 fragmentos antes da confissao."; }
+        if(hearts_>=5&&missionIndex_>=7){
+            status_=Status::Won; missionsCompleted_=8;
+            message_="Sob a sakura, Yuna confessa. Ren aceita conhecer a verdadeira demonia. Todas as missoes cumpridas!";
+        } else if(!giftGiven_&&hearts_>=4){
+            giftGiven_=true; sanity_=std::min(100,sanity_+10);
+            message_="Yuna entrega um presente discreto. Ren agradece, surpreso e feliz.";
+            updateMissions();
+        } else if(hearts_>=5){
+            message_="Ainda nao. Termine as missoes antes da confissao sob a sakura.";
+        } else {
+            obsession_=std::min(100,obsession_+8);
+            message_="Ren sorri. Yuna precisa cumprir as missoes e juntar os fragmentos antes da confissao.";
+        }
         return;
     }
     for(auto& r:rivals_) if(!r.scared&&dist(player_,r.pos)<=1){
@@ -182,6 +241,7 @@ void Game::updateDanger(bool importantMessage){
         Vec mid{(player_.x+teacher_.pos.x)/2,(player_.y+teacher_.pos.y)/2};
         seenByTeacher=walkable(mid);
     }
+    seenByTeacher_=seenByTeacher;
     if(seenByTeacher){
         suspicion_=std::min(100,suspicion_+24);
         if(!importantMessage)
@@ -236,6 +296,7 @@ void Game::step(char input){
         if(walkable(next)&&!occupied(next)) senpai_=next;
     }
     updateDanger(important);
+    if(status_==Status::Playing) updateMissions();
     if(dashCooldown_>0)dashCooldown_--;
 }
 std::string Game::mapText() const {
@@ -258,6 +319,15 @@ std::string Game::stateJson() const {
      <<",\"suspicion\":"<<suspicion_<<",\"sanity\":"<<sanity_
      <<",\"hidden\":"<<(hidden_?"true":"false")
      <<",\"dash_cooldown\":"<<dashCooldown_
+     <<",\"mission\":{\"index\":"<<missionIndex_
+     <<",\"id\":\""<<currentMission().id<<"\""
+     <<",\"day\":"<<currentMission().day
+     <<",\"title\":\""<<esc(currentMission().title)<<"\""
+     <<",\"objective\":\""<<esc(currentMission().objective)<<"\""
+     <<",\"progress\":"<<missionProgress()
+     <<",\"target\":"<<currentMission().target
+     <<",\"completed\":"<<missionsCompleted_
+     <<",\"total\":8}"
      <<",\"message\":\""<<esc(message_)<<"\"}";
     return o.str();
 }

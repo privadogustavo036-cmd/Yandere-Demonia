@@ -21,5 +21,21 @@ int main(){
     int beforeDash=dashLeft.player().x;
     dashLeft.step('q');
     assert(dashLeft.player().x<beforeDash); // dash nao vai sempre para a direita
+    // Missoes v0.4.0
+    yd::Game mission;
+    assert(mission.missionIndex()==0);
+    assert(mission.missionProgress()==0);
+    assert(mission.currentMission().day==1);
+    assert(mission.stateJson().find("\"mission\"")!=std::string::npos);
+    assert(mission.stateJson().find("dia1_coracoes")!=std::string::npos);
+    // Caminho ate 2 coracoes: (3,11) e (9,8)
+    for(char c: std::string("wwd")) mission.step(c);
+    assert(mission.hearts()==1);
+    assert(mission.missionProgress()==1);
+    for(char c: std::string("dwwwddddd")) mission.step(c);
+    assert(mission.hearts()==2);
+    assert(mission.missionIndex()==1); // avancou para observar o Ren
+    assert(mission.missionsCompleted()==1);
+    assert(mission.stateJson().find("dia1_observar")!=std::string::npos);
     std::cout<<"Todos os testes passaram. Yuna aprovou.\n";
 }

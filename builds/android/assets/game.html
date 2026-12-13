@@ -38,9 +38,11 @@
 </head>
 <body>
 <div id="wrap">
-  <h1>😈 Yandere Demônia 💗 <small>v0.3.0</small></h1>
-  <div id="sub">Yuna (21) caça 5 corações por Ren (22) na Academia Sakura.<br>
-  Fuja da Professora Kaede e confesse com o botão 💌</div>
+  <h1>Yandere Demônia <small>v0.4.0</small></h1>
+  <div id="sub">Academia Sakura — cumpra as missões dos Dias 1 a 3.<br>
+  Yuna (21) e Ren (22): corações, observação, presente e confissão sob a sakura.</div>
+  <div id="mission" style="background:#fff3f8;color:#5b2140;border:1px solid #f3b8d2;
+       border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:13.5px;text-align:center"></div>
   <div id="stage">
     <canvas id="cv" width="840" height="480"></canvas>
     <div id="overlay"><div class="card">
@@ -87,6 +89,46 @@ const MAP=[
 "############################"];
 const W=28,H=16,T=30,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 let player,ren,teacher,rivals,hearts,obs,sus,san,tick,over,paused,msg,hidden,lastDir,dashCd,renDir,won;
+let missionIndex,missionsCompleted,observeTurns,hideTurns,giftGiven,seenByTeacher;
+const MISSIONS=[
+ {id:'dia1_coracoes',day:1,title:'Primeiros fragmentos',objective:'Colete 2 fragmentos de coração',target:2,san:8,obs:4},
+ {id:'dia1_observar',day:1,title:'De olho no Ren',objective:'Observe o Ren de perto (2–3 casas) por 3 turnos sem a professora ver',target:3,san:10,obs:4},
+ {id:'dia2_rival',day:2,title:'Território marcado',objective:'Espante 1 rival chegando perto e usando 💌',target:1,san:8,obs:6},
+ {id:'dia2_armario',day:2,title:'Sombra no armário',objective:'Esconda-se num armário (L + 💌) por 3 turnos',target:3,san:12,obs:4},
+ {id:'dia2_coracoes',day:2,title:'Quase lá',objective:'Colete 4 fragmentos de coração no total',target:4,san:8,obs:4},
+ {id:'dia3_presente',day:3,title:'Um presente discreto',objective:'Entregue um presente ao Ren (💌 perto dele, com 4+ corações)',target:1,san:14,obs:8},
+ {id:'dia3_coracao_final',day:3,title:'O último fragmento',objective:'Colete o 5º fragmento de coração',target:5,san:10,obs:4},
+ {id:'dia3_confessar',day:3,title:'Sob a sakura',objective:'Confesse-se ao Ren com 💌',target:1,san:0,obs:0}];
+const collected=()=>5-hearts.length;
+function missionProgress(){
+  switch(missionIndex){
+    case 0:return Math.min(collected(),2);
+    case 1:return Math.min(observeTurns,3);
+    case 2:return Math.min(rivals.filter(r=>r.scared).length,1);
+    case 3:return Math.min(hideTurns,3);
+    case 4:return Math.min(collected(),4);
+    case 5:return giftGiven?1:0;
+    case 6:return Math.min(collected(),5);
+    default:return won?1:0;
+  }
+}
+function updateMissions(){
+  if(over)return;
+  if(missionIndex===1){
+    const d=dist(player,ren);
+    if(d>=2&&d<=3&&!seenByTeacher)observeTurns++;
+    else if(seenByTeacher&&observeTurns>0)observeTurns--;
+  }
+  if(missionIndex===3&&hidden)hideTurns++;
+  while(missionIndex<7&&missionProgress()>=MISSIONS[missionIndex].target){
+    const done=MISSIONS[missionIndex];
+    san=Math.min(100,san+done.san);obs=Math.max(0,obs-done.obs);
+    missionsCompleted++;missionIndex++;
+    msg+=' Missão cumprida: '+done.title+'! Nova missão (Dia '+
+      MISSIONS[missionIndex].day+'): '+MISSIONS[missionIndex].objective+'.';
+    sfx.heart();
+  }
+}
 let soundOn=true,audio=null;
 const petals=Array.from({length:42},()=>({x:Math.random()*840,y:Math.random()*480,
   s:2+Math.random()*4,v:.25+Math.random()*.7,ph:Math.random()*6.28}));
@@ -101,7 +143,9 @@ function reset(){
   hearts=[{x:11,y:2},{x:25,y:6},{x:9,y:8},{x:3,y:11},{x:17,y:14}];
   obs=35;sus=0;san=100;tick=0;over=false;won=false;paused=false;
   hidden=false;lastDir='d';dashCd=0;
-  msg='Colete 5 fragmentos de coração 💗';
+  missionIndex=0;missionsCompleted=0;observeTurns=0;hideTurns=0;
+  giftGiven=false;seenByTeacher=false;
+  msg='Dia 1 na Academia Sakura. Missão: colete 2 fragmentos de coração.';
   hideOverlay(); updateHud();
 }
 const tile=(x,y)=>(MAP[y]&&MAP[y][x])||'#';
@@ -164,12 +208,24 @@ function endGame(win,text){
 }
 function interact(){
   if(dist(player,ren)<=1){
+    if(hearts.length===0&&missionIndex>=7){
+      missionsCompleted=8;
+      endGame(true,'Sob a sakura, Yuna confessa… e Ren aceita conhecer a verdadeira demônia! Todas as missões cumpridas!');
+      return true;
+    }
+    if(!giftGiven&&collected()>=4){
+      giftGiven=true;san=Math.min(100,san+10);
+      msg='Yuna entrega um presente discreto. Ren agradece, surpreso e feliz.';
+      sfx.heart();updateMissions();
+      return true;
+    }
     if(hearts.length===0){
-      endGame(true,'Sob a sakura, Yuna confessa… e Ren aceita conhecer a verdadeira demônia!');
+      msg='Ainda não. Termine as missões antes da confissão sob a sakura.';
       return true;
     }
     obs=Math.min(100,obs+8);
-    msg='Ren sorriu! Faltam '+hearts.length+' corações. 💗';sfx.heart();
+    msg='Ren sorriu. Cumpra as missões e junte os fragmentos antes da confissão.';
+    sfx.heart();
     return true;
   }
   for(const r of rivals)if(!r.scared&&dist(player,r)<=1){
@@ -233,6 +289,7 @@ function step(k){
     const mx=(player.x+teacher.x)>>1,my=(player.y+teacher.y)>>1;
     seen=walk(mx,my); // sem visão através de parede
   }
+  seenByTeacher=seen;
   if(seen){
     sus=Math.min(100,sus+24);
     if(!important)msg='A Professora Kaede viu chifres suspeitos! Fuja ou esconda-se num armário (L)! 😱';
@@ -246,6 +303,7 @@ function step(k){
   if(dashCd>0)dashCd--;
   if(sus>=100)endGame(false,'PEGA! A Professora Kaede confiscou os chifres da Yuna.');
   else if(obs>=100&&hearts.length>0)endGame(false,'A obsessão transbordou e Yuna perdeu o controle!');
+  if(!over)updateMissions();
   updateHud();
 }
 function updateHud(){
@@ -253,6 +311,10 @@ function updateHud(){
   document.getElementById('sus').style.width=sus+'%';
   document.getElementById('san').style.width=san+'%';
   document.getElementById('msg').textContent=msg;
+  const m=MISSIONS[missionIndex];
+  document.getElementById('mission').innerHTML=
+    '<b>Dia '+m.day+' · Missão '+(missionsCompleted)+'/8 — '+m.title+'</b><br>'+
+    m.objective+' <b>['+missionProgress()+'/'+m.target+']</b>';
 }
 /* ---------- desenho ---------- */
 function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
@@ -279,13 +341,27 @@ function drawGirl(cx,cy,o){
       ctx.closePath();ctx.fill();
     }
   }
-  ctx.fillStyle=o.dress;                                     // vestido/saia
+  // Uniforme sailor: blusa branca, gola marinho, laco vermelho, saia marinho
+  ctx.fillStyle=o.teacher?'#3a3f52':'#f7f5ef';
   ctx.beginPath();
-  ctx.moveTo(cx-6,cy-4);ctx.lineTo(cx+6,cy-4);
-  ctx.lineTo(cx+13,cy+13);ctx.quadraticCurveTo(cx,cy+17,cx-13,cy+13);
+  ctx.moveTo(cx-7,cy-6);ctx.lineTo(cx+7,cy-6);ctx.lineTo(cx+8,cy+5);
+  ctx.lineTo(cx-8,cy+5);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#232c52';                                   // gola sailor
+  ctx.beginPath();ctx.moveTo(cx-8,cy-6);ctx.lineTo(cx+8,cy-6);
+  ctx.lineTo(cx,cy+1);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#c8102e';                                   // laco vermelho
+  ellipse(cx-3.4,cy-1,3.6,2.4,'#c8102e');ellipse(cx+3.4,cy-1,3.6,2.4,'#c8102e');
+  ellipse(cx,cy-1,1.8,1.8,'#a00d24');
+  ctx.fillStyle=o.teacher?'#2b2f42':'#232c52';               // saia marinho plissada
+  ctx.beginPath();
+  ctx.moveTo(cx-8,cy+5);ctx.lineTo(cx+8,cy+5);
+  ctx.lineTo(cx+13,cy+14);ctx.quadraticCurveTo(cx,cy+17,cx-13,cy+14);
   ctx.closePath();ctx.fill();
-  ctx.fillStyle='#fff';                                      // babado
-  for(let i=-2;i<=2;i++)ellipse(cx+i*5.4,cy+13.5,3,2.2,'#ffffff');
+  ctx.strokeStyle='#39457a';ctx.lineWidth=1;
+  for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(cx+i*4,cy+6);
+    ctx.lineTo(cx+i*5.6,cy+14);ctx.stroke();}
+  // pernas com meia preta e sapato
+  ctx.fillStyle='#2a2438';rr(cx-7,cy+14,4.6,7,2);ctx.fill();rr(cx+2.4,cy+14,4.6,7,2);ctx.fill();
   ctx.strokeStyle='#ffd9c4';ctx.lineWidth=4;ctx.lineCap='round';
   ctx.beginPath();ctx.moveTo(cx-6,cy-2);ctx.lineTo(cx-12,cy+7);ctx.stroke();
   ctx.beginPath();ctx.moveTo(cx+6,cy-2);ctx.lineTo(cx+12,cy+7);ctx.stroke();
@@ -333,24 +409,26 @@ function drawRen(cx,cy){
 function draw(){
   const now=performance.now();
   const grad=ctx.createLinearGradient(0,0,0,480);
-  grad.addColorStop(0,'#4a2a72');grad.addColorStop(1,'#2b1745');
+  grad.addColorStop(0,'#f6e8ee');grad.addColorStop(1,'#e8dfe8');
   ctx.fillStyle=grad;ctx.fillRect(0,0,840,480);
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const t=tile(x,y),px=x*T,py=y*T;
     if(t==='#'){
-      ctx.fillStyle='#1d0f33';ctx.fillRect(px,py,T,T);
-      ctx.fillStyle='#33205a';ctx.fillRect(px,py,T,7);
-      ctx.fillStyle='#ff8fc033';ctx.fillRect(px+3,py+11,10,5);ctx.fillRect(px+17,py+20,10,5);
+      ctx.fillStyle='#e9ddd2';ctx.fillRect(px,py,T,T);
+      ctx.fillStyle='#cbb8a6';ctx.fillRect(px,py,T,7);
+      ctx.fillStyle='#9fc3dd';ctx.fillRect(px+4,py+11,9,8);ctx.fillRect(px+17,py+11,9,8);
+      ctx.strokeStyle='#b7a08c';ctx.strokeRect(px+4.5,py+11.5,9,8);ctx.strokeRect(px+17.5,py+11.5,9,8);
     }else{
-      ctx.fillStyle=(x+y)%2?'#51357c':'#5b3d88';ctx.fillRect(px,py,T,T);
-      ctx.fillStyle='#ffffff10';ctx.fillRect(px,py,T,2);
+      ctx.fillStyle=(x+y)%2?'#ddd6d2':'#e7e0dc';ctx.fillRect(px,py,T,T);
+      ctx.strokeStyle='#c9beb8';ctx.strokeRect(px+.5,py+.5,T-1,T-1);
+      if(x===0||y===0||x===W-1||y===H-1){ctx.fillStyle='#9fbf8e';ctx.fillRect(px,py,T,T);}
       if(t==='D'){
         ctx.fillStyle='#8a5a2b';rr(px+3,py+8,24,15,3);ctx.fill();
         ctx.fillStyle='#b07a3f';rr(px+3,py+8,24,5,3);ctx.fill();
         ctx.fillStyle='#fff';ctx.fillRect(px+8,py+15,9,6);
       }else if(t==='L'){
-        ctx.fillStyle='#7c6414';rr(px+5,py+2,20,27,3);ctx.fill();
-        ctx.fillStyle='#a8891f';rr(px+8,py+5,14,9,2);ctx.fill();
+        ctx.fillStyle='#5a6b84';rr(px+5,py+2,20,27,3);ctx.fill();
+        ctx.fillStyle='#7d90ad';rr(px+8,py+5,14,9,2);ctx.fill();
         ctx.fillStyle='#ffe9a8';ctx.fillRect(px+20,py+15,3,6);
       }else if(t==='S'){
         ctx.fillStyle='#5c3a21';ctx.fillRect(px+13,py+16,5,13);
@@ -360,6 +438,12 @@ function draw(){
       }
     }
   }
+  // fonte do patio
+  ellipse(420,255,86,30,'#b9c4c9');ellipse(420,252,78,25,'#8fd0e8');
+  ellipse(420,250,60,17,'#a8dcf2');ellipse(420,238,16,9,'#d7e6ec');
+  ctx.strokeStyle='#eaf7ff';ctx.lineWidth=2;
+  for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(420,232);
+    ctx.quadraticCurveTo(420+i*16,214,420+i*26,246);ctx.stroke();}
   hearts.forEach((h,i)=>{
     const s=8+Math.sin(now/240+i)*1.8;
     heartShape(h.x*T+15,h.y*T+15,s,'#ff2e7e');
@@ -370,7 +454,7 @@ function draw(){
       {hair:r.hair,dress:r.dress,longHair:true,phase:r.x})})),
     {y:ren.y,f:()=>drawRen(ren.x*T+15,ren.y*T+17)},
     {y:teacher.y,f:()=>drawGirl(teacher.x*T+15,teacher.y*T+16,
-      {hair:'#20182e',dress:'#3d3d4d',longHair:false,glasses:true,phase:5})},
+      {hair:'#20182e',dress:'#3d3d4d',longHair:false,glasses:true,teacher:true,phase:5})},
     {y:player.y,f:()=>{if(!hidden)drawGirl(player.x*T+15,player.y*T+16,
       {hair:'#17101f',dress:'#c2185b',longHair:true,horns:true,wings:true,eye:'#e91e63'});}}
   ].sort((a,b)=>a.y-b.y);
@@ -417,7 +501,8 @@ function gpuInfo(){
 function showHelp(){
   paused=true;
   showOverlay('❓ Ajuda e créditos',
-    'Colete <b>5 corações</b> 💗 e confesse para o Ren com 💌.<br>'+
+    'Cumpra as <b>8 missões</b> dos Dias 1 a 3 (painel acima do mapa): '+
+    'corações, observar o Ren, espantar rival, esconder-se, presente e confissão.<br>'+
     'Fuja da Professora Kaede; esconda-se num <b>armário (L)</b> com 💌.<br>'+
     '🦇 é o dash na última direção (tem cooldown). Rivais fogem com 💌 de perto.<br><br>'+
     '<b>API gráfica deste aparelho</b><br>'+gpuInfo()+'<br><br>'+
